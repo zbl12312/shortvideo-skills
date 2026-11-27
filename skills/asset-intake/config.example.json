@@ -1,0 +1,11 @@
+{
+ "_说明": "复制成 config.json 再改（install.sh 会自动生成）。library：素材库根目录，下面会有 素材库/ 素材索引/ 知识库/；registry：shortvideo-toolkit 的素材库登记表；sfx：可选的音效库，root 为空表示不用。路径可以写 ~。",
+ "library": "~/短视频素材库",
+ "registry": "~/.claude/skills/shortvideo-toolkit/library/libraries.json",
+ "sfx": {
+  "name": "音效库",
+  "root": "",
+  "index": "",
+  "sources": []
+ }
+}

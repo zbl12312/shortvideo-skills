@@ -1,0 +1,4 @@
+{
+ "_说明": "公共素材库登记表（复制成 libraries.json；asset-intake 的 init / sfx-scan 会自动往 libraries.json 里登记）。每个素材库一条：name 名称、root 素材根目录、index 索引文件（JSON，格式见 README.md）、notes 人读版备注、knowledge 知识库文件夹、note 用途备注；音效库加 kind=audio。为空时技能不使用素材库。",
+ "libraries": []
+}

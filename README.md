@@ -1,1 +1,171 @@
 # shortvideo-skills
+
+两个给 [Claude Code](https://docs.claude.com/en/docs/claude-code) 用的短视频 skill：让 Claude 用你本地的素材剪竖屏短视频（抖音 / 视频号 / 小红书），并把素材整理成一个可检索的素材库。
+
+> Two Claude Code skills for making vertical short videos from local footage (cut talking-head clips, composite frame by frame, mix, loudness-normalize, deliver to platform spec) and for maintaining a searchable footage library. Docs and prompts are in Chinese. Tested on macOS only.
+
+| Skill | 做什么 | 怎么触发 |
+|---|---|---|
+| **shortvideo-toolkit** | 短视频制作的工具底座：素材清点、iPhone HDR 转 SDR、口播转写（逐字时间戳）和精剪、逐帧合成渲染、文字图层、点追踪、混音和人声闪避、配乐拍点分析和卡点核对、响度归一（-14 LUFS）、封面前置、交付规格自检；能检索素材库、知识库和音效库 | “用这几个素材剪一条竖屏短视频”“给这段口播做精剪加字幕” |
+| **asset-intake** | 素材入库：复制进素材库（原文件不动）、去重、生成缩略图和技术参数、自动转写口播、Claude 逐条看画面写标注、更新索引、生成人读版备注；音效库原地建索引 | “把这个文件夹的素材整理进素材库”“这几个也放进去” |
+
+两个 skill 只提供工具和流程，**不规定任何视觉风格**：没有模板、配色、字体或转场预设，每条片子由 Claude 按你的需求重新设计。
+
+## 系统要求
+
+- **macOS**（只在 macOS 上测试过。asset-intake 用到 `sips` / `textutil` / `mdls` 和 macOS 系统字体，其他系统上会有功能不能用）
+- **Python 3.9+**（macOS 自带的 `/usr/bin/python3` 就行）
+- **ffmpeg / ffprobe**：`brew install ffmpeg`。需要 libx264、loudnorm、ebur128、lut3d，Homebrew 版都有。不需要 drawtext（文字由 Python 渲染）
+- **Claude Code**
+- 磁盘：Whisper 语音模型第一次用时自动下载，small 约 500MB
+
+## 安装
+
+```bash
+git clone https://github.com/zbl12312/shortvideo-skills.git
+cd shortvideo-skills
+./install.sh
+```
+
+`install.sh` 会做这几件事（可以重复运行，用来更新）：
+
+1. 检查 Python 和 ffmpeg。
+2. 装 Python 依赖（`requirements.txt`：numpy、opencv-python、Pillow、scipy、faster-whisper）。
+3. 把两个 skill 复制到 `~/.claude/skills/`。原来装过的旧版本移到 `~/.claude/skills-backup/`，你的本机配置自动保留。
+4. 问你两个位置，写进本机配置：
+   - **视频项目放在哪**（默认 `~/短视频项目`）：每条视频一个文件夹，所有中间文件和成片都在里面。
+   - **素材库放在哪**（默认 `~/短视频素材库`）：可以是外置盘上的文件夹。
+5. 在素材库位置新建一个空库（`intake.py init`），并登记给 shortvideo-toolkit。
+6. 运行环境检查（`check_env.py`）：ffmpeg 滤镜和编码器、Python 库、中文字体、Whisper 模型缓存。
+
+常用参数：
+
+```bash
+./install.sh --library /Volumes/素材盘/素材库 --projects ~/Movies/短视频项目 -y   # 不提问
+./install.sh --link        # 用软链接安装：改仓库里的文件立即生效，适合自己改 skill
+./install.sh --no-deps     # 不装 Python 依赖（自己管理环境时）
+./install.sh --help
+```
+
+> **Homebrew 的 Python** 不允许 `pip install --user`（报 `externally-managed-environment`）时，先建虚拟环境：
+> `python3 -m venv ~/.venvs/shortvideo && source ~/.venvs/shortvideo/bin/activate && ./install.sh`，
+> 之后要在这个环境里启动 Claude Code。最省事的是直接用 macOS 自带的 `/usr/bin/python3`。
+
+装完重启 Claude Code，直接用中文说需求就行。
+
+## 本机配置文件
+
+下面这些文件只在你的电脑上，**都在 `.gitignore` 里，不会进 git**。仓库里只放 `*.example.*` 模板。
+
+| 文件（都在 `~/.claude/skills/` 下） | 内容 | 谁生成 |
+|---|---|---|
+| `shortvideo-toolkit/config.json` | `projects`：视频项目根目录 | install.sh |
+| `shortvideo-toolkit/library/libraries.json` | 素材库登记表：接了哪些素材库、音效库，各在哪 | install.sh 建空表，`intake.py init` / `sfx-scan` 自动登记 |
+| `shortvideo-toolkit/brand.md` | 可选，品牌要求（见下文） | 你自己从 `brand.example.md` 复制 |
+| `asset-intake/config.json` | `library`：素材库位置；`registry`：登记表位置；`sfx`：音效库（可选） | install.sh |
+
+环境变量（可选，优先级高于配置文件）：
+
+| 变量 | 作用 |
+|---|---|
+| `SVT_PROJECTS` | 视频项目根目录 |
+| `ASSET_INTAKE_LIBRARY` | 临时换一个素材库（有多个素材库时用） |
+| `HF_ENDPOINT` | Whisper 模型下载地址。转写脚本默认用国内镜像 `https://hf-mirror.com`；在国外想直连就设成 `https://huggingface.co` |
+| `SONGDL_BIN` / `SONGDL_HOME` / `SONGDL_PORT` | 在线找歌用的 go-music-dl 程序位置、数据目录、端口（可选功能） |
+
+## 素材库
+
+`intake.py init` 建出来的结构：
+
+```
+素材库根目录/
+├── 素材库/              素材本体，按 NN_名称/ 编号文件夹存放
+│   └── 素材备注.md      人读版逐条说明（自动生成，不要手改）
+├── 素材索引/
+│   ├── clips.json       机读索引（唯一数据来源）
+│   ├── strips/ meta/ notes/   缩略图、技术参数、标注和口播文字稿
+│   ├── 入库规范.md      这个库的约定（文件夹、命名、字段取值），第一批入库时补全
+│   ├── 素材备注模板.md  生成 素材备注.md 用的模板
+│   ├── 入库记录.md      每批入库的记录
+│   └── 备份/            每次写入前的备份
+└── 知识库/              文字资料（产品资料、行业背景），README.md 是目录和使用须知
+```
+
+用法：在 Claude Code 里说“把 ~/Downloads/新素材 整理进素材库”。Claude 会复制、分析、看画面写标注，碰到需要你决定的（和库无关的文件、要替换旧素材、一批超过 50 个）会先问你。
+
+要多个素材库（比如某次展会单独一个库）：`ASSET_INTAKE_LIBRARY=/路径/展会素材库 python3 ~/.claude/skills/asset-intake/scripts/intake.py init --name 展会素材库`，之后入库时告诉 Claude 用哪个库。
+
+## 可选功能
+
+### 品牌要求（`brand.md`）
+
+想让每条片子都带固定的品牌内容（片头标题卡、logo 落款、口号、额外的发前确认项）：
+
+```bash
+cp ~/.claude/skills/shortvideo-toolkit/brand.example.md ~/.claude/skills/shortvideo-toolkit/brand.md
+```
+
+再按示例改。`brand.md` 只规定画面里**必须有什么**，版式、配色、动效仍然每条重新设计。没有这个文件就没有品牌要求。
+
+### 音效库
+
+音效库**原地建索引，不复制**。改 `~/.claude/skills/asset-intake/config.json` 的 `sfx`：
+
+```json
+"sfx": {
+  "name": "音效库",
+  "root": "/Volumes/素材盘/音效",
+  "index": "/Volumes/素材盘/音效索引",
+  "sources": [
+    {"dir": "转场音效", "prefix": "zc", "source": "自己录的", "license": "自有"},
+    {"dir": "下载的音效", "prefix": "dl", "source": "某音效网站", "license": "待确认"}
+  ]
+}
+```
+
+然后运行 `python3 ~/.claude/skills/asset-intake/scripts/intake.py sfx-scan`。它给每个音效写客观特征（长度、明暗、起音、质地、各段起止和最响点）和波形图，并自动登记到 shortvideo-toolkit。索引故意不写“推荐”“精选”，免得每条片子都挑同一批声音。授权写“待确认”的音效，成片用到时会进发布前确认清单。
+
+### 在线找歌（`songdl.py`）
+
+> ⚠️ **版权提醒**：这个功能通过第三方开源程序 [go-music-dl](https://github.com/guohuiyuan/go-music-dl) 从网易云、QQ、酷狗等音乐平台搜歌、下载。平台上的歌绝大多数是商业版权曲，下载下来**没有公开发布的授权**。本功能只用于选曲参考和个人学习；成片要公开发布（尤其是企业号、带货、广告），请用自己有授权的音乐或免版权曲库。用了就会写进发前确认清单，后果由使用者自己承担。
+
+本仓库不附带 go-music-dl。要用的话从它的 Releases 下载程序，放到 `~/.local/bin/music-dl` 并 `chmod +x`，详细说明在 [`docs/在线找歌.md`](skills/shortvideo-toolkit/docs/在线找歌.md)。不装也不影响其他功能：配乐可以用你给的歌，或者让 Claude 用 numpy 现写。
+
+## 默认的交付标准
+
+shortvideo-toolkit 默认按这个规格交付，`deliver.py --check` 不达标就不算交付（`brand.md` 里可以加要求）：
+
+- 视频：1080×1920，30fps，H.264 High，crf 18，yuv420p，bt709，faststart
+- 音频：AAC 320k / 48kHz，-14 LUFS，真峰值 ≤ -1.5 dBTP
+- 封面前置 0.2s；`成片/` 里有配乐版视频、`封面.jpg`、`发布文案.md`（标题、正文、话题、发前确认清单）
+
+## 目录结构
+
+```
+shortvideo-skills/
+├── install.sh
+├── requirements.txt
+└── skills/
+    ├── shortvideo-toolkit/
+    │   ├── SKILL.md              Claude 读的说明
+    │   ├── brand.example.md      品牌要求示例
+    │   ├── config.example.json
+    │   ├── docs/                 按需阅读的方法说明（卡点预告、在线找歌）
+    │   ├── library/              素材库登记表说明和示例
+    │   └── scripts/              命令行工具，用法写在各文件开头
+    └── asset-intake/
+        ├── SKILL.md
+        ├── checklist.md          入库问题清单（发布风险、技术问题）
+        ├── config.example.json
+        ├── templates/            新素材库的模板（init 时复制）
+        └── scripts/              intake.py（入库）、notes.py（生成备注）、sfxscan.py（音效索引）
+```
+
+## 更新和卸载
+
+- 更新：`git pull && ./install.sh`。本机配置保留，旧版本移到 `~/.claude/skills-backup/`。
+- 卸载：删掉 `~/.claude/skills/shortvideo-toolkit` 和 `~/.claude/skills/asset-intake`。素材库和视频项目是你的文件，不会被动到。
+
+## License
+
+[MIT](LICENSE)。go-music-dl 和下载到的音乐不在本许可范围内，以它们各自的许可和版权为准。

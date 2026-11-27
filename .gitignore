@@ -1,0 +1,9 @@
+# 本机文件（install.sh 生成，含本机路径和私有内容）
+skills/*/config.json
+skills/shortvideo-toolkit/brand.md
+skills/shortvideo-toolkit/library/libraries.json
+
+__pycache__/
+*.pyc
+.DS_Store
+._*

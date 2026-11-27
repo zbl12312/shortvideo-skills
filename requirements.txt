@@ -1,0 +1,6 @@
+# shortvideo-toolkit + asset-intake 的 Python 依赖（另需系统里有 ffmpeg / ffprobe：brew install ffmpeg）
+numpy>=1.24
+opencv-python>=4.8
+Pillow>=10.0
+scipy>=1.10
+faster-whisper>=1.0

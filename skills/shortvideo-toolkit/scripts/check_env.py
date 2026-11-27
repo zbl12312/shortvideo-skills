@@ -1,5 +1,6 @@
 """环境检查：ffmpeg 能力、Python 库、可用字体、语音模型缓存、CPU 核数。
 用法：python3 check_env.py            # 人类可读
+      python3 check_env.py --brief    # 简短版（安装时用）：能不能用、缺什么
       python3 check_env.py --json     # 机器可读
 """
 import glob, importlib, json, os, shutil, subprocess, sys
@@ -79,6 +80,9 @@ def main():
     if '--json' in sys.argv:
         print(json.dumps(info, ensure_ascii=False, indent=1))
         return
+    if '--brief' in sys.argv:
+        brief(info)
+        return
     print(f"Python {info['python']}   CPU {info['cpu']} 核")
     print(f"ffmpeg: {info['ffmpeg']}")
     if info['ffmpeg']:
@@ -93,6 +97,37 @@ def main():
     for k, lab in (('cjk', '中文'), ('korean', '韩文')):
         print(f'  [{lab}] ' + ' | '.join(f['name'] for f in fz[k]))
     print('  （字体文件路径与 index 用 --json 查看，或在脚本里用 layers.find_font()）')
+
+
+def brief(info):
+    """安装时用的简短版：只说能不能用、缺什么、怎么补。"""
+    need = []
+    ff = info.get('ffmpeg')
+    print(f"  {'✓' if ff else '✗'} ffmpeg" + ('' if ff else '：没有，运行 brew install ffmpeg'))
+    if ff:
+        for k, why in (('libx264', '导出 H.264 视频'), ('loudnorm', '响度统一'), ('ebur128', '响度测量'), ('lut3d', 'HDR 转 SDR')):
+            ok = info['encoders'].get(k) if k == 'libx264' else info['filters'].get(k)
+            if not ok:
+                need.append(f'ffmpeg 缺少 {k}（{why}），换成 Homebrew 版：brew reinstall ffmpeg')
+    names = {'numpy': '数值计算', 'cv2': '图像处理（OpenCV）', 'PIL': '图片和文字（Pillow）', 'scipy': '音频滤波', 'faster_whisper': '语音转写'}
+    miss = [f'{k}（{v}）' for k, v in names.items() if not info['libs'].get(k)]
+    print(f"  {'✓' if not miss else '✗'} Python 组件" + ('' if not miss else '：缺 ' + '、'.join(miss)))
+    if miss:
+        need.append('Python 组件没装全：重新运行 ./install.sh（不要加 --no-deps）')
+    fz = info['fonts']
+    pf = any('PingFang' in f['name'] for f in fz['cjk'])
+    print(f"  {'✓' if fz['cjk'] else '✗'} 中文字体 {len(fz['cjk'])} 款" + ('（含苹方）' if pf else ''))
+    if not fz['cjk']:
+        need.append('没找到中文字体，字幕会变成方块')
+    wm = info['whisper_models']
+    print(f"  {'✓' if wm else '·'} 语音模型" + ('：' + '、'.join(m.split('--')[-1] for m in wm) if wm else
+                                            '：还没下载，第一次转写时自动下载（small 约 500MB）'))
+    if need:
+        print('  需要处理：')
+        for n in need:
+            print('    - ' + n)
+    else:
+        print('  环境没问题。')
 
 
 if __name__ == '__main__':

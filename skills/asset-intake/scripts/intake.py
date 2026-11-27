@@ -303,12 +303,18 @@ def cmd_stage(args):
         args.remove('--no-asr'); asr_on = False
     if not args:
         die('没给要入库的文件或文件夹')
-    files = []
+    files, pruned = [], []
     for a in args:
         a = os.path.abspath(os.path.expanduser(a))
         if os.path.isdir(a):
             for dp, dns, fns in os.walk(a):
-                dns[:] = sorted(d for d in dns if not d.startswith('.'))
+                keep = []
+                for d in sorted(d for d in dns if not d.startswith('.')):
+                    if os.path.realpath(os.path.join(dp, d)) == os.path.realpath(ROOT):   # 素材库就在要整理的文件夹里：跳过它
+                        pruned.append(os.path.join(dp, d))
+                    else:
+                        keep.append(d)
+                dns[:] = keep
                 files += [(os.path.join(dp, f), set(fns)) for f in sorted(fns)]
         elif os.path.isfile(a):
             files.append((a, set(os.listdir(os.path.dirname(a)))))
@@ -316,6 +322,8 @@ def cmd_stage(args):
             die(f'找不到：{a}')
     if os.path.realpath(ROOT) in {os.path.realpath(os.path.commonpath([ROOT, f])) for f, _ in files}:
         die('要入库的文件已经在素材库所在文件夹里了，不要从库内再入库')
+    for p in pruned:
+        print(f'跳过素材库自己的文件夹：{p}', file=sys.stderr)
     batch = os.path.join(STAGE, f"{stamp()}_{re.sub(r'[^0-9A-Za-z一-龥_-]+', '_', name)}")
     for sub in ('files', 'strips', 'sheets', 'analysis'):
         os.makedirs(os.path.join(batch, sub))

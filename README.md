@@ -11,6 +11,78 @@
 
 两个 skill 只提供工具和流程，**不规定任何视觉风格**：没有模板、配色、字体或转场预设，每条片子由 Claude 按你的需求重新设计。
 
+## 新手上路（第一次用看这里）
+
+### 先搞懂四样东西
+
+```
+原始素材（相机、手机、微信里的文件，放在哪都行）
+    │  跟 Claude 说「把这些整理进素材库」→ 复制一份进来，自动写说明，原文件不动
+    ▼
+① 素材库：长期积累、反复使用的素材仓库（产品图、logo、实拍空镜、口播原片、产品资料）
+    │  做视频时，Claude 自动从这里找镜头
+    ▼
+② 项目文件夹：每条视频一个子文件夹（素材/ 脚本/ 工作/ 成片/），所有中间文件都在里面
+    │
+    ▼
+成片/ 里拿到：视频、封面、发布文案
+
+③ 品牌要求（可选）：每条视频都要有的 logo、口号、话题标签、发布前要核对的事，填一次，每条自动照做
+④ 音效库（可选）：你已有的音效文件夹，原地建索引，方便 Claude 挑声音
+```
+
+| | 放哪里 | 要求 |
+|---|---|---|
+| ① 素材库 | 一个**新的空文件夹**，默认 `~/短视频素材库`；素材多就放外置硬盘 | **不是你现在放素材的文件夹**，现在的素材不用挪，以后让 Claude 复制进来；空间要够大；不要放在 iCloud、网盘这类同步文件夹里 |
+| ② 项目文件夹 | 默认 `~/短视频项目` | 放在电脑本机（渲染读写频繁，外置盘慢、会掉盘）；留 20 GB 以上；不要和素材库套在一起 |
+| ③ 品牌要求 | 向导自动生成 `brand.md`，logo 复制到 `brand/` | 给公司、品牌、店铺账号做视频时设置；个人账号可以跳过 |
+| ④ 音效库 | 原地不动，只建索引 | 可选；没有的话 Claude 会自己合成音效 |
+
+`~` 代表你的个人文件夹（访达左侧那个小房子图标）。
+
+### 安装：三步
+
+**第 1 步：准备好这几样**（已经有的跳过）
+
+- 一台 Mac，装好 [Claude Code](https://docs.claude.com/en/docs/claude-code)。
+- **Homebrew**（Mac 上装软件的工具）：打开 [brew.sh](https://brew.sh)，把首页那一行命令复制到「终端」运行。
+- **ffmpeg**（处理视频的基础工具）：在终端运行 `brew install ffmpeg`。
+
+**第 2 步：下载并安装**
+
+在「终端」里逐行运行：
+
+```bash
+git clone https://github.com/zbl12312/shortvideo-skills.git
+cd shortvideo-skills
+./install.sh
+```
+
+**第 3 步：跟着配置向导走**
+
+安装最后会自动打开配置向导，分 4 步：项目文件夹 → 素材库 → 品牌要求 → 音效库。每一步都会说明这是什么、有什么用、有什么要求，并给出默认值；不确定就直接回车。
+
+- 选文件夹、选 logo 时，直接从访达把文件夹或图片**拖进终端窗口**，再按回车。
+- 选错位置会提醒你，例如选了云盘、选了现在放素材的乱文件夹、两个文件夹套在一起、磁盘空间不够。
+- 品牌这一步一问一答，问完先给你看生成的 `brand.md`，确认了才保存。
+- 中途按 Ctrl+C 退出，什么都不会改。
+
+装完打开（或重新打开）Claude Code，直接说需求：
+
+- 「把 ~/Downloads/产品照片 这个文件夹整理进素材库」
+- 「用素材库里的素材，做一条 30 秒的产品介绍竖屏视频，发抖音」
+- 「这是我的口播视频 ~/Movies/口播.mov，帮我精剪、加字幕和配乐」
+
+### 以后想改配置
+
+```bash
+python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py               # 重新走一遍向导
+python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --only 品牌   # 只改品牌（或 --only 文件夹 / --only 音效）
+python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --status      # 只看当前配置
+```
+
+不想碰终端的话，直接在 Claude Code 里说「帮我设置品牌要求」「把口号改成……」「素材库换到外置盘」。Claude 会一项项问你，再帮你写好配置。
+
 ## 系统要求
 
 - **macOS**（只在 macOS 上测试过。asset-intake 用到 `sips` / `textutil` / `mdls` 和 macOS 系统字体，其他系统上会有功能不能用）
@@ -19,39 +91,30 @@
 - **Claude Code**
 - 磁盘：Whisper 语音模型第一次用时自动下载，small 约 500MB
 
-## 安装
+## install.sh 做了什么
 
-```bash
-git clone https://github.com/zbl12312/shortvideo-skills.git
-cd shortvideo-skills
-./install.sh
-```
+可以重复运行，用来更新：
 
-`install.sh` 会做这几件事（可以重复运行，用来更新）：
-
-1. 检查 Python 和 ffmpeg。
+1. 检查 Python 和 ffmpeg，缺了会告诉你怎么装。
 2. 装 Python 依赖（`requirements.txt`：numpy、opencv-python、Pillow、scipy、faster-whisper）。
-3. 把两个 skill 复制到 `~/.claude/skills/`。原来装过的旧版本移到 `~/.claude/skills-backup/`，你的本机配置自动保留。
-4. 问你两个位置，写进本机配置：
-   - **视频项目放在哪**（默认 `~/短视频项目`）：每条视频一个文件夹，所有中间文件和成片都在里面。
-   - **素材库放在哪**（默认 `~/短视频素材库`）：可以是外置盘上的文件夹。
-5. 在素材库位置新建一个空库（`intake.py init`），并登记给 shortvideo-toolkit。
-6. 运行环境检查（`check_env.py`）：ffmpeg 滤镜和编码器、Python 库、中文字体、Whisper 模型缓存。
+3. 把两个 skill 复制到 `~/.claude/skills/`。原来装过的旧版本移到 `~/.claude/skills-backup/`，你的配置、品牌要求和 logo 自动保留。
+4. 检查环境：ffmpeg 功能、Python 组件、中文字体、语音模型。
+5. 运行配置向导（`scripts/configure.py`）。
 
 常用参数：
 
 ```bash
-./install.sh --library /Volumes/素材盘/素材库 --projects ~/Movies/短视频项目 -y   # 不提问
+./install.sh --library /Volumes/素材盘/短视频素材库 --projects ~/短视频项目 -y   # 不提问，用给定位置（品牌、音效以后再配）
 ./install.sh --link        # 用软链接安装：改仓库里的文件立即生效，适合自己改 skill
 ./install.sh --no-deps     # 不装 Python 依赖（自己管理环境时）
+./install.sh --no-config   # 不运行配置向导
 ./install.sh --help
 ```
 
 > **Homebrew 的 Python** 不允许 `pip install --user`（报 `externally-managed-environment`）时，先建虚拟环境：
 > `python3 -m venv ~/.venvs/shortvideo && source ~/.venvs/shortvideo/bin/activate && ./install.sh`，
 > 之后要在这个环境里启动 Claude Code。最省事的是直接用 macOS 自带的 `/usr/bin/python3`。
-
-装完重启 Claude Code，直接用中文说需求就行。
+> 下载慢可以用国内镜像：`PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple ./install.sh`。
 
 ## 本机配置文件
 
@@ -59,10 +122,11 @@ cd shortvideo-skills
 
 | 文件（都在 `~/.claude/skills/` 下） | 内容 | 谁生成 |
 |---|---|---|
-| `shortvideo-toolkit/config.json` | `projects`：视频项目根目录 | install.sh |
-| `shortvideo-toolkit/library/libraries.json` | 素材库登记表：接了哪些素材库、音效库，各在哪 | install.sh 建空表，`intake.py init` / `sfx-scan` 自动登记 |
-| `shortvideo-toolkit/brand.md` | 可选，品牌要求（见下文） | 你自己从 `brand.example.md` 复制 |
-| `asset-intake/config.json` | `library`：素材库位置；`registry`：登记表位置；`sfx`：音效库（可选） | install.sh |
+| `shortvideo-toolkit/config.json` | `projects`：视频项目根目录 | 配置向导 |
+| `shortvideo-toolkit/library/libraries.json` | 素材库登记表：接了哪些素材库、音效库，各在哪 | 配置向导建空表，`intake.py init` / `sfx-scan` 自动登记 |
+| `shortvideo-toolkit/brand.md` | 可选，品牌要求（见下文） | 配置向导生成，也可以手写（参考 `brand.example.md`） |
+| `shortvideo-toolkit/brand/` | logo 文件，和 `answers.json`（上次填的品牌答案，修改时当默认值） | 配置向导 |
+| `asset-intake/config.json` | `library`：素材库位置；`registry`：登记表位置；`sfx`：音效库（可选） | 配置向导 |
 
 环境变量（可选，优先级高于配置文件）：
 
@@ -99,13 +163,13 @@ cd shortvideo-skills
 
 ### 品牌要求（`brand.md`）
 
-想让每条片子都带固定的品牌内容（片头标题卡、logo 落款、口号、额外的发前确认项）：
+想让每条片子都带固定的品牌内容（片头标题卡、logo 落款、口号、话题标签、额外的发前确认项），运行向导的品牌这一步：
 
 ```bash
-cp ~/.claude/skills/shortvideo-toolkit/brand.example.md ~/.claude/skills/shortvideo-toolkit/brand.md
+python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --only 品牌
 ```
 
-再按示例改。`brand.md` 只规定画面里**必须有什么**，版式、配色、动效仍然每条重新设计。没有这个文件就没有品牌要求。
+一共 8 个问题：品牌名、一句话介绍、口号、logo、logo 出现在哪、发布平台、话题标签、文案注意事项，最后选每条要核对的事。会按你选的平台写好安全区（避开底部文案和右侧按钮），选了小红书会自动加 3:4 封面。也可以手写，参考 `brand.example.md`。`brand.md` 只规定画面里**必须有什么**，版式、配色、动效仍然每条重新设计。没有这个文件就没有品牌要求。
 
 ### 音效库
 
@@ -123,7 +187,7 @@ cp ~/.claude/skills/shortvideo-toolkit/brand.example.md ~/.claude/skills/shortvi
 }
 ```
 
-然后运行 `python3 ~/.claude/skills/asset-intake/scripts/intake.py sfx-scan`。它给每个音效写客观特征（长度、明暗、起音、质地、各段起止和最响点）和波形图，并自动登记到 shortvideo-toolkit。索引故意不写“推荐”“精选”，免得每条片子都挑同一批声音。授权写“待确认”的音效，成片用到时会进发布前确认清单。
+然后运行 `python3 ~/.claude/skills/asset-intake/scripts/intake.py sfx-scan`。更省事的是用向导：`configure.py --only 音效`，把音效文件夹拖进去就行。它给每个音效写客观特征（长度、明暗、起音、质地、各段起止和最响点）和波形图，并自动登记到 shortvideo-toolkit。索引故意不写“推荐”“精选”，免得每条片子都挑同一批声音。授权写“待确认”的音效，成片用到时会进发布前确认清单。
 
 ### 在线找歌（`songdl.py`）
 
@@ -148,11 +212,11 @@ shortvideo-skills/
 └── skills/
     ├── shortvideo-toolkit/
     │   ├── SKILL.md              Claude 读的说明
-    │   ├── brand.example.md      品牌要求示例
+    │   ├── brand.example.md      品牌要求示例（一般用配置向导生成）
     │   ├── config.example.json
     │   ├── docs/                 按需阅读的方法说明（卡点预告、在线找歌）
     │   ├── library/              素材库登记表说明和示例
-    │   └── scripts/              命令行工具，用法写在各文件开头
+    │   └── scripts/              命令行工具，用法写在各文件开头（configure.py 是配置向导）
     └── asset-intake/
         ├── SKILL.md
         ├── checklist.md          入库问题清单（发布风险、技术问题）

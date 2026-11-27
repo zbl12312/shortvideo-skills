@@ -10,7 +10,7 @@ description: 把新素材（视频、图片、文字资料）整理进公共素�
 ## 位置
 
 - 脚本：`~/.claude/skills/asset-intake/scripts/intake.py`（下文简写 `intake.py`）；素材库位置在 `config.json` 的 `library`（本机文件，不进 git，格式见 `config.example.json`）。
-- **还没有素材库**（`intake.py info` 报"还没配置素材库"或"找不到 clips.json"）：确认 `config.json` 里的 `library` 是用户想要的位置后，运行 `intake.py init [--name 素材库名称]`。它建好空库和模板，并登记到 shortvideo-toolkit，已有的文件不覆盖。
+- **还没有素材库**（`intake.py info` 报"还没配置素材库"或"找不到 clips.json"）：用户多半是新手，先用大白话讲清素材库是什么，以及要选一个新的空文件夹（不是现在放素材的文件夹）。然后让用户在终端运行配置向导 `python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --only 文件夹`，或者在对话里问好位置后运行 `python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py -y --library <目录> --library-name <名称>`。它会检查位置、写配置、建好空库和模板，并登记到 shortvideo-toolkit。已经配好位置、只差建库时，直接 `intake.py init [--name 素材库名称]`，已有的文件不会被覆盖。
 - **有多个素材库**（例如某次展会单独一个库，与公共素材库分开）：往另一个库入库时，每条命令前加 `ASSET_INTAKE_LIBRARY=<该库根目录>`（新库同样先 `init`），并读那个库自己的 `素材索引/入库规范.md`。
 - 素材库里（`<library>/`）：
   - `素材库/`：素材本体，按 `编号_名称/` 分文件夹；`素材库/素材备注.md` 是人读版说明，**由脚本生成，不要手改**。

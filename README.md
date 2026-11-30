@@ -11,6 +11,34 @@
 
 两个 skill 只提供工具和流程，**不规定任何视觉风格**：没有模板、配色、字体或转场预设，每条片子由 Claude 按你的需求重新设计。
 
+## 让 Claude 帮你装（推荐）
+
+装好 [Claude Code](https://docs.claude.com/en/docs/claude-code) 并打开它，把下面这句话发给它就行，不用自己敲命令：
+
+> 帮我安装这个短视频工具：https://github.com/zbl12312/shortvideo-skills 。我电脑上缺什么（Python、ffmpeg 之类）也帮我装好。装完后一项一项问我怎么配置，每一项先用大白话讲清楚是什么。
+
+Claude 运行命令前会问你允不允许，看一眼再点 Yes。想自己在终端里装，看下面的「新手上路」。
+
+### 给 Claude 的安装步骤
+
+用户让你安装这个仓库时按下面做。用户多半没用过终端，每一步用大白话说明在做什么，出错时说清原因和下一步。
+
+1. **看系统，补齐基础软件**
+   - Python 3.9 以上：macOS 自带 `/usr/bin/python3`；Windows 用 `py -3` 或 `python`，没有就 `winget install Python.Python.3.12`。
+   - ffmpeg 和 ffprobe：macOS 用 `brew install ffmpeg`。没有 Homebrew 时，它的安装要输开机密码，你的命令行输不了：请用户在「终端」里自己运行 brew.sh 首页那条命令，装完告诉你。Windows 用 `winget install Gyan.FFmpeg`。
+   - Windows 上用 winget 装完新软件后，当前这个 Claude Code 里找不到新命令：请用户输入 `/exit` 退出、再输入 `claude` 重新打开，然后说「继续安装」。
+2. **下载**：`git clone https://github.com/zbl12312/shortvideo-skills.git ~/shortvideo-skills`。已经有这个文件夹就进去 `git pull`。
+3. **安装，先不配置**：在仓库文件夹里运行 `python3 install.py --no-config`（Windows 用 `python install.py --no-config` 或 `py -3 install.py --no-config`）。不加 `--no-config` 的话，没有交互窗口时会直接用默认位置配置，不会问用户。
+4. **在对话里配置**（配置脚本在 `~/.claude/skills/shortvideo-toolkit/scripts/configure.py`，Windows 命令用 `python`）：
+   - 讲法照搬向导里的说明（先读 `configure.py` 里 `intro`、`step_projects`、`step_library`、`step_brand`、`step_sfx` 的文字），一次只问一两个问题，用户说「用默认的」就用默认值。
+   - 项目文件夹和素材库：默认 `~/短视频项目`、`~/短视频素材库`。一定讲到：素材库要选**新的空文件夹**，不是用户现在放素材的地方。问完运行 `configure.py -y --projects <目录> --library <目录> --library-name <名称>`，有报错或提醒就照着跟用户商量。
+   - 品牌要求（可选，问用户要不要）：按 `configure.py` 文件头 `--brand-json` 的字段问（品牌名、一句话介绍、口号、logo 文件、logo 放在哪、发布平台、话题标签、文案注意事项、发前确认项），写进 `~/.claude/skills/shortvideo-toolkit/brand/answers.json`，再运行 `configure.py -y --brand-json <这个文件>`，把生成的 `brand.md` 要点念给用户听。
+   - 音效库（可选）：用户有现成的音效文件夹就运行 `configure.py -y --sfx <文件夹> --sfx-license 可商用|待确认 --sfx-scan`。
+   - 最后运行 `configure.py --status` 给用户看结果。
+5. **收尾**：告诉用户输入 `/exit` 退出、再输入 `claude` 重新打开，新装的两个 skill 才会加载。然后给几句可以直接说的话，比如「把 ~/Downloads/产品照片 整理进素材库」「用素材库里的素材做一条 30 秒的竖屏视频」。
+
+以后用户说「更新到最新版」：进仓库文件夹 `git pull`，再运行 `install.py --no-config`（原来的配置、品牌要求和 logo 会保留），最后请用户重开 Claude Code。
+
 ## 新手上路（第一次用看这里）
 
 ### 先搞懂四样东西

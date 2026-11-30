@@ -18,6 +18,7 @@ scene 脚本（任意 .py）需提供：
     f = r.at(2.37)       # 按秒取帧
 """
 import importlib.util, math, os, subprocess, sys, time
+import compat  # noqa: F401
 import numpy as np
 
 _SCENE = None
@@ -28,7 +29,7 @@ class Reader:
         self.path, self.p, self.pos, self.cache = path, None, 0, {}
         info = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
                                'stream=width,height,r_frame_rate:format=duration', '-of', 'default=nw=1', path],
-                              capture_output=True, text=True).stdout
+                              capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
         kv = dict(l.split('=', 1) for l in info.split() if '=' in l)
         a, b = kv.get('r_frame_rate', '30/1').split('/')
         self.src_fps = float(a) / float(b)
@@ -112,6 +113,7 @@ def main():
     mode, scene = sys.argv[1], sys.argv[2]
     if mode == 'test':
         import cv2
+        compat.cv2_unicode_paths()
         S = load_scene(scene)
         os.makedirs(sys.argv[3], exist_ok=True)
         for ts in sys.argv[4:]:
@@ -142,7 +144,7 @@ def main():
             for r in p.imap_unordered(render_chunk, jobs):
                 print('done', os.path.basename(r), f'{time.time() - t0:.0f}s', flush=True)
         lst = os.path.join(cdir, 'list.txt')
-        with open(lst, 'w') as f:
+        with open(lst, 'w', encoding='utf-8') as f:
             for j in jobs:
                 f.write(f"file '{os.path.abspath(j[3])}'\n")
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', out],

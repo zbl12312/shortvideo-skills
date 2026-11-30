@@ -10,6 +10,7 @@
       静音/音乐段会编出不存在的话（如"优优独播剧场"）。凡是要定切点的地方，用 --clip 复核。
 """
 import json, os, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 os.environ.setdefault('HF_ENDPOINT', 'https://hf-mirror.com')
 
@@ -45,7 +46,7 @@ def main():
         res.append({'start': round(s.start, 3), 'end': round(s.end, 3), 'text': s.text.strip(),
                     'words': [{'s': round(w.start, 3), 'e': round(w.end, 3), 'w': w.word} for w in (s.words or [])]})
         print(f'[{s.start:7.2f} - {s.end:7.2f}] {s.text.strip()}', flush=True)
-    json.dump(res, open(out, 'w'), ensure_ascii=False, indent=1)
+    json.dump(res, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('->', out)
 
 

@@ -3,6 +3,8 @@
 """
 import os, sys
 import cv2
+import compat
+compat.cv2_unicode_paths()   # Windows：中文路径
 
 
 def scan(path, t0=0.0, t1=None):

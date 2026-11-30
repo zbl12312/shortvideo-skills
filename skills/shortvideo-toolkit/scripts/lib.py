@@ -10,6 +10,7 @@
 登记表为空时直接提示"未接入素材库"。环境变量 SVT_LIBRARIES 可指定另一份登记表（测试用）。索引格式见 ../library/README.md。
 """
 import json, os, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 REG = os.environ.get('SVT_LIBRARIES') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'library', 'libraries.json')
 
@@ -17,14 +18,14 @@ REG = os.environ.get('SVT_LIBRARIES') or os.path.join(os.path.dirname(os.path.di
 def libraries():
     if not os.path.exists(REG):
         return []
-    return json.load(open(REG)).get('libraries', [])
+    return json.load(open(REG, encoding='utf-8')).get('libraries', [])
 
 
 def load(lib):
     """返回 (可用?, clips 列表)；每条 clip 附带绝对路径 abs。"""
     if not (os.path.isdir(lib.get('root', '')) and os.path.isfile(lib.get('index', ''))):
         return False, []
-    d = json.load(open(lib['index']))
+    d = json.load(open(lib['index'], encoding='utf-8'))
     clips = d.get('clips', d if isinstance(d, list) else [])
     for c in clips:
         c['abs'] = os.path.join(lib['root'], c['path'])
@@ -155,7 +156,7 @@ def recent_use(project, k=5):
     projs = [d for d in sorted(os.listdir(PROJECTS), reverse=True)
              if d != cur and os.path.isfile(os.path.join(PROJECTS, d, '工作', 'sfx', 'used.json'))][:k]
     for d in projs:
-        for u in json.load(open(os.path.join(PROJECTS, d, '工作', 'sfx', 'used.json'))).get('used', []):
+        for u in json.load(open(os.path.join(PROJECTS, d, '工作', 'sfx', 'used.json'), encoding='utf-8')).get('used', []):
             out.setdefault(u['id'], [])
             if d not in out[u['id']]:
                 out[u['id']].append(d)
@@ -225,6 +226,7 @@ def sfx_main(libs, args):
 
 def sfx_sheet(clips, dst, recent):
     import cv2
+    compat.cv2_unicode_paths()
     import numpy as np
     from layers import find_font, text_layer, over
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

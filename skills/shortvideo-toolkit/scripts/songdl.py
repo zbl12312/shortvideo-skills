@@ -30,9 +30,10 @@
 授权：音乐平台下载的曲子没有公开发布授权，侧车和 used.json 里都写明"授权待确认"，用了就进发前确认。
 """
 import datetime, html, json, os, re, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 HOME = os.path.expanduser(os.environ.get('SONGDL_HOME', '~/music-dl'))
-BIN = os.environ.get('SONGDL_BIN') or os.path.expanduser('~/.local/bin/music-dl')
+BIN = os.environ.get('SONGDL_BIN') or os.path.expanduser('~/.local/bin/music-dl' + ('.exe' if compat.IS_WIN else ''))
 PORT = os.environ.get('SONGDL_PORT', '8080')
 BASE = f'http://localhost:{PORT}/music'
 CACHE = os.path.join(HOME, 'songdl_cache.json')
@@ -60,7 +61,7 @@ def ensure():
     if not os.path.exists(BIN):
         raise SystemExit(f'找不到 go-music-dl 程序：{BIN}（可用环境变量 SONGDL_BIN 指定）')
     os.makedirs(HOME, exist_ok=True)
-    log = open(os.path.join(HOME, 'web.log'), 'a')
+    log = open(os.path.join(HOME, 'web.log'), 'a', encoding='utf-8')
     subprocess.Popen([BIN, 'web', '--port', PORT, '--no-browser'], cwd=HOME, stdout=log, stderr=log, start_new_session=True)
     for _ in range(40):
         time.sleep(0.25)
@@ -94,7 +95,7 @@ def songs_from(body):
 
 def _load_cache():
     try:
-        return json.load(open(CACHE))
+        return json.load(open(CACHE, encoding='utf-8'))
     except Exception:
         return {}
 
@@ -104,7 +105,7 @@ def remember(songs):
     for s in songs:
         c[s['ref']] = s
     os.makedirs(HOME, exist_ok=True)
-    json.dump(c, open(CACHE, 'w'), ensure_ascii=False)
+    json.dump(c, open(CACHE, 'w', encoding='utf-8'), ensure_ascii=False)
 
 
 def lookup(ref):
@@ -245,7 +246,7 @@ def lyric_signal(s):
 # ---------------------------------------------------------------- 下载
 def _ffprobe(p):
     r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration,bit_rate,format_name', '-of', 'json', p],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
     try:
         f = json.loads(r.stdout)['format']
         return float(f.get('duration', 0)), round(int(f.get('bit_rate', 0)) / 1000), f.get('format_name', '')
@@ -306,7 +307,7 @@ def cmd_get(refs, project, use, allow_trial=True, allow_switch=True):
     proj = _project(project)
     dst = os.path.join(proj, '工作', 'music', '下载'); os.makedirs(dst, exist_ok=True)
     used_p = os.path.join(proj, '工作', 'music', 'used.json')
-    used = json.load(open(used_p)) if os.path.exists(used_p) else {'used': []}
+    used = json.load(open(used_p, encoding='utf-8')) if os.path.exists(used_p) else {'used': []}
     for ref in refs:
         s = lookup(ref)
         tried = []
@@ -348,9 +349,9 @@ def cmd_get(refs, project, use, allow_trial=True, allow_switch=True):
                 'album': pick['album'], 'kind': kind, 'listed_s': pick['duration'], 'actual_s': round(dur, 2), 'kbps': kb, 'format': fmt,
                 'identity': describe_identity(identity(s, pick)) if pick is not s else '原条目', 'note': note,
                 'license': LICENSE, 'use': use, 'time': datetime.datetime.now().isoformat(timespec='seconds')}
-        json.dump(meta, open(os.path.splitext(path)[0] + '.json', 'w'), ensure_ascii=False, indent=1)
+        json.dump(meta, open(os.path.splitext(path)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         used['used'] = [u for u in used['used'] if u.get('file') != meta['file']] + [meta]
-        json.dump(used, open(used_p, 'w'), ensure_ascii=False, indent=1)
+        json.dump(used, open(used_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         print(f"✓ {'完整' if kind == 'full' else '试听'} {dur:.0f}s {kb}k  {meta['file']}" + (f'  [{note}]' if note else ''))
 
 
@@ -369,7 +370,7 @@ def cmd_info(path):
     edge = lambda v: '淡入或静音起' if v[0] < -12 else '无淡入（直接起）' if min(v) > -6 else '较快起'
     edge_t = lambda v: '淡出或静音止' if v[-1] < -12 else '无淡出（直接断）' if min(v) > -6 else '较快收'
     side = os.path.splitext(path)[0] + '.json'
-    meta = json.load(open(side)) if os.path.exists(side) else {}
+    meta = json.load(open(side, encoding='utf-8')) if os.path.exists(side) else {}
     print(f'{os.path.basename(path)}：{dur:.1f}s，{kb}kbps，{fmt}' + (f"，侧车：{meta.get('kind')} / 列表 {meta.get('listed_s')}s" if meta else ''))
     print(f"开头（每 0.1s，相对整体 dB）{' '.join(f'{v:+.0f}' for v in head)} → {edge(head)}；"
           f"结尾 {' '.join(f'{v:+.0f}' for v in tail)} → {edge_t(tail)}")
@@ -391,7 +392,7 @@ def cmd_info(path):
 # ---------------------------------------------------------------- 项目里的记录
 def _used(proj):
     p = os.path.join(proj, '工作', 'music', 'used.json')
-    return json.load(open(p)).get('used', []) if os.path.exists(p) else []
+    return json.load(open(p, encoding='utf-8')).get('used', []) if os.path.exists(p) else []
 
 
 def cmd_used(project):
@@ -427,7 +428,7 @@ audio{{width:100%}}</style></head><body><div class="w"><h1>在线曲目试听 ·
 <p>{len(u)} 首 · 同一时间只放一首 · 授权待确认的曲目要进发前确认</p>{"".join(rows) or "<p>没有曲目</p>"}</div>
 <script>document.querySelectorAll('audio').forEach(a=>a.addEventListener('play',()=>document.querySelectorAll('audio').forEach(b=>b!==a&&b.pause())))</script>
 </body></html>'''
-    open(out, 'w').write(page)
+    open(out, 'w', encoding='utf-8').write(page)
     print(out)
 
 

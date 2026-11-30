@@ -8,11 +8,12 @@
 不要拿去交付；先查混音（峰值因数、某条轨过响）再重跑。
 """
 import json, re, subprocess, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 
 def measure(path):
     r = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-map', '0:a', '-af', 'ebur128=peak=true', '-f', 'null',
-                        '-'], capture_output=True, text=True).stderr
+                        '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
     i = re.findall(r'I:\s+(-?[\d.]+) LUFS', r)
     p = re.findall(r'Peak:\s+(-?[\d.]+)', r)
     return (float(i[-1]) if i else None), (float(p[-1]) if p else None)
@@ -20,7 +21,7 @@ def measure(path):
 
 def loudness(wav, pre, I, TP):
     r = subprocess.run(['ffmpeg', '-hide_banner', '-i', wav, '-af', f'{pre}loudnorm=I={I}:TP={TP}:LRA=11:print_format=json',
-                        '-f', 'null', '-'], capture_output=True, text=True).stderr
+                        '-f', 'null', '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
     return json.loads(r[r.rindex('{'):r.rindex('}') + 1])
 
 
@@ -47,7 +48,7 @@ def main():
           f"print_format=json,aresample=48000")
     r = subprocess.run(['ffmpeg', '-hide_banner', '-y', '-i', video, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
                         '-af', af, '-c:a', 'aac', '-b:a', '320k', '-shortest', '-movflags', '+faststart', out],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode:
         sys.exit(r.stderr[-2000:])
     mode = re.findall(r'"normalization_type"\s*:\s*"(\w+)"', r.stderr)

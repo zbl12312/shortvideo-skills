@@ -10,6 +10,7 @@
   拍点定位精度约 ±1 帧（20ms 级），够卡点用；要更准就对着波形手调 b0。
 """
 import subprocess, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 import numpy as np
 
 SR, HOP, NFFT = 22050, 128, 1024

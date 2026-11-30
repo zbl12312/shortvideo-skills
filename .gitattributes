@@ -1,0 +1,5 @@
+# 换行符：Windows 脚本用 CRLF，shell 脚本必须用 LF（否则 Git Bash / macOS 跑不了）
+*.sh text eol=lf
+*.py text eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf

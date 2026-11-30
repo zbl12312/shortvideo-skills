@@ -19,6 +19,7 @@ cuts.json 格式：
   tm = TimeMap('out/edit.json'); tm.src2out(12.3)  # 源时间 -> 成片时间（被剪掉返回 None）
 """
 import json, os, subprocess, sys, tempfile
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 import numpy as np
 
 SR = 48000
@@ -54,7 +55,7 @@ def refine(x, t, lo, hi):
 
 class TimeMap:
     def __init__(self, edit):
-        self.d = json.load(open(edit)) if isinstance(edit, str) else edit
+        self.d = json.load(open(edit, encoding='utf-8')) if isinstance(edit, str) else edit
         self.segs = self.d['segs']
 
     def src2out(self, t):
@@ -79,7 +80,7 @@ def main():
         i = args.index('--video'); video = args[i + 1]; del args[i:i + 2]
     spec_path, out = args[0], args[1]
     os.makedirs(out, exist_ok=True)
-    spec = json.load(open(spec_path))
+    spec = json.load(open(spec_path, encoding='utf-8'))
     base = os.path.dirname(os.path.abspath(spec_path))
     src = spec['source'] if os.path.isabs(spec['source']) else os.path.join(base, spec['source'])
     fps = spec.get('fps', 30)
@@ -114,7 +115,7 @@ def main():
             en = sg['out'][0] + (cues[j + 1][0] - sg['src'][0]) if j + 1 < len(cues) else sg['out'][1]
             subs.append({'t0': round(st, 3), 't1': round(en, 3), 'text': txt})
     json.dump({'fps': fps, 'segs': segs, 'subs': subs, 'duration': round(t, 4)},
-              open(os.path.join(out, 'edit.json'), 'w'), ensure_ascii=False, indent=1)
+              open(os.path.join(out, 'edit.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'成片口播时长 {t:.3f}s（{round(t * fps)} 帧），源 {len(x) / SR:.2f}s，{n} 段')
     if video:
         parts, lab = [], []
@@ -125,13 +126,13 @@ def main():
             lab.append(f'[v{k}]')
         fc = ';'.join(parts) + ';' + ''.join(lab) + f'concat=n={len(lab)}:v=1:a=0[v]'
         fcf = os.path.join(out, 'aroll_filter.txt')
-        open(fcf, 'w').write(fc)
+        open(fcf, 'w', encoding='utf-8').write(fc)
         dst = os.path.join(out, 'aroll.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video, '-/filter_complex', fcf, '-map', '[v]',
                         '-r', str(fps), '-c:v', 'libx264', '-crf', '12', '-preset', 'fast', '-g', '10',
                         '-pix_fmt', 'yuv420p', dst], check=True)
         nf = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries',
-                             'stream=nb_read_packets', '-of', 'csv=p=0', dst], capture_output=True, text=True).stdout
+                             'stream=nb_read_packets', '-of', 'csv=p=0', dst], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
         print(f'-> {dst}  帧数 {nf.strip()}（应为 {round(t * fps)}）')
 
 

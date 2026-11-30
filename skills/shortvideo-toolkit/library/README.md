@@ -85,13 +85,14 @@
 ## 命令
 
 ```bash
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py list                         # 已登记的素材库、可用状态、视频/图片数量
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py search 产品 特写             # 多关键词检索（AND）
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py search logo --kind image     # 只要图片（或 --kind video）
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py kb                           # 列出知识库文档
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py kb 参数 认证                 # 知识库里同时含这些词的行
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py search logo --min-quality 5
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/lib.py sfx 嗖 转场 --len 极短,短 --project <项目> --sheet <项目>/工作/sfx/候选.jpg
+# 在 shortvideo-toolkit 目录下运行；Windows 用 python
+python3 scripts/lib.py list                         # 已登记的素材库、可用状态、视频/图片数量
+python3 scripts/lib.py search 产品 特写             # 多关键词检索（AND）
+python3 scripts/lib.py search logo --kind image     # 只要图片（或 --kind video）
+python3 scripts/lib.py kb                           # 列出知识库文档
+python3 scripts/lib.py kb 参数 认证                 # 知识库里同时含这些词的行
+python3 scripts/lib.py search logo --min-quality 5
+python3 scripts/lib.py sfx 嗖 转场 --len 极短,短 --project <项目> --sheet <项目>/工作/sfx/候选.jpg
                                    # 音效：关键词任一命中；筛选 --cat --len --bright --attack --texture --type --max-dur --hits；
                                    # 结果按项目打乱，每页 8 条（--n --page --seed）；--project 标出最近 5 个项目用过的，--fresh 直接排除
 ```

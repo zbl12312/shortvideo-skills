@@ -14,6 +14,9 @@
 内容完全相同的文件只登记第一个。
 """
 import datetime, hashlib, json, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compat
 from multiprocessing import Pool
 
 import numpy as np
@@ -39,7 +42,7 @@ WIN = int(0.01 * SR)
 
 def probe(p):
     r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries',
-                        'stream=codec_name,sample_rate,channels', '-of', 'json', p], capture_output=True, text=True)
+                        'stream=codec_name,sample_rate,channels', '-of', 'json', p], capture_output=True, text=True, encoding='utf-8', errors='replace')
     try:
         s = json.loads(r.stdout)['streams'][0]
         return s.get('codec_name'), int(s.get('sample_rate', 0)), int(s.get('channels', 0))
@@ -160,6 +163,7 @@ def labels(ft, category, title):
 
 def wave_png(x, ft, dst):
     import cv2
+    compat.cv2_unicode_paths()
     Wd, Ht = 320, 100
     img = np.full((Ht, Wd, 3), 24, np.uint8)
     n = len(x)
@@ -253,7 +257,7 @@ def collect():
             dns[:] = sorted(d for d in dns if not d.startswith('.'))
             groups = {}
             for fn in sorted(fns):
-                rel = os.path.relpath(os.path.join(dp, fn), ROOT)
+                rel = compat.posix(os.path.relpath(os.path.join(dp, fn), ROOT))
                 ext = os.path.splitext(fn)[1].lower()
                 if fn.startswith('.'):
                     continue
@@ -271,7 +275,7 @@ def collect():
                 while cid in used_ids:
                     cid = f'{base_id}_{k}'; k += 1
                 used_ids.add(cid)
-                items.append(([os.path.relpath(os.path.join(dp, f), ROOT) for f in fs], cid, category, src))
+                items.append(([compat.posix(os.path.relpath(os.path.join(dp, f), ROOT)) for f in fs], cid, category, src))
     return items, skipped
 
 
@@ -302,7 +306,8 @@ def write_readme(idx):
 
 def update_registry(idx):
     """更新 shortvideo-toolkit 登记表里的音效数量；音效库还没登记时新加一条（kind=audio）。"""
-    reg = os.path.expanduser(os.environ.get('ASSET_INTAKE_REGISTRY') or FULLCFG.get('registry', ''))
+    reg = os.path.expanduser(os.environ.get('ASSET_INTAKE_REGISTRY') or FULLCFG.get('registry') or
+                             os.path.join(os.path.dirname(SKILL), 'shortvideo-toolkit', 'library', 'libraries.json'))
     if not reg:
         return
     d = json.load(open(reg, encoding='utf-8')) if os.path.isfile(reg) else \

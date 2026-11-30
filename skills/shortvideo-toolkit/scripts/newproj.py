@@ -15,6 +15,7 @@
 import datetime, os, re, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compat
 from svtconf import projects_root
 
 ROOT = projects_root()
@@ -22,8 +23,22 @@ SUBS = ['素材', '脚本', '工作', '成片']
 
 
 def size(p):
-    r = subprocess.run(['du', '-sh', p], capture_output=True, text=True)
-    return r.stdout.split('\t')[0] if r.returncode == 0 else '?'
+    """项目自己占的空间。素材/ 里只是链接，不算。"""
+    tot = 0
+    for dp, dns, fns in os.walk(p):
+        if dp == p:
+            dns[:] = [d for d in dns if d != '素材']
+        for f in fns:
+            fp = os.path.join(dp, f)
+            if not os.path.islink(fp):
+                try:
+                    tot += os.path.getsize(fp)
+                except OSError:
+                    pass
+    for unit in ('B', 'K', 'M', 'G'):
+        if tot < 1024 or unit == 'G':
+            return f'{tot:.0f}{unit}' if unit in ('B', 'K') else f'{tot:.1f}{unit}'
+        tot /= 1024
 
 
 def find(name):
@@ -36,22 +51,74 @@ def find(name):
     return None
 
 
+def free_name(dst, target):
+    """dst 已被别的东西占用时加序号；已经指向 target 就返回 None（不用再链接）。"""
+    if os.path.lexists(dst) and os.path.realpath(dst) == os.path.realpath(target):
+        return None
+    base, ext = os.path.splitext(dst)
+    i, cand = 2, dst
+    while os.path.lexists(cand):
+        cand = f'{base}_{i}{ext}'
+        i += 1
+    return cand
+
+
+def junction(src_dir, dst):
+    import _winapi                       # Windows 自带；目录联接不需要管理员权限，也能跨盘
+    _winapi.CreateJunction(src_dir, dst)
+
+
+def link_one(s, mat):
+    """把素材 s 放进 素材/ 文件夹，不复制大文件。
+    macOS / Linux 用符号链接。Windows 普通用户没有建符号链接的权限（除非打开了「开发人员模式」），依次退到：
+    文件：硬链接（同一个盘，不占空间）→ 把文件所在的文件夹做成目录联接（跨盘也行）→ 实在不行才复制；文件夹：目录联接。"""
+    dst = free_name(os.path.join(mat, os.path.basename(s.rstrip('/\\'))), s)
+    if dst is None:
+        return
+    try:
+        os.symlink(s, dst, target_is_directory=os.path.isdir(s))
+        print('素材 ->', s)
+        return
+    except (OSError, NotImplementedError):
+        if not compat.IS_WIN:
+            raise
+    if os.path.isdir(s):
+        try:
+            junction(s, dst)
+            print('素材 ->', s, '（目录联接）')
+            return
+        except OSError:
+            pass
+    else:
+        try:
+            os.link(s, dst)
+            print('素材 ->', s, '（硬链接，不占额外空间）')
+            return
+        except OSError:
+            pass
+        parent = os.path.dirname(s)
+        jd = free_name(os.path.join(mat, os.path.basename(parent.rstrip('/\\')) or 'source'), parent)
+        try:
+            if jd is not None:
+                junction(parent, jd)
+            jd = jd or os.path.join(mat, os.path.basename(parent.rstrip('/\\')))
+            print('素材 ->', s, f'（不在同一个盘，已把它所在的文件夹联接进来：{os.path.join(jd, os.path.basename(s))}）')
+            return
+        except OSError:
+            pass
+    import shutil
+    (shutil.copytree if os.path.isdir(s) else shutil.copy2)(s, dst)
+    mb = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(dst) for f in fs) if os.path.isdir(dst) else os.path.getsize(dst)
+    print('素材 ->', s, f'（无法建立链接，已复制一份，占用 {mb / 1e6:.0f} MB。在 Windows 设置里打开「开发人员模式」后就能直接链接）')
+
+
 def link(proj, srcs):
+    mat = os.path.join(proj, '素材')
     for s in srcs:
         s = os.path.abspath(os.path.expanduser(s))
         if not os.path.exists(s):
             print('跳过（不存在）:', s); continue
-        dst = os.path.join(proj, '素材', os.path.basename(s.rstrip('/')))
-        if os.path.lexists(dst):
-            if os.path.realpath(dst) == os.path.realpath(s):
-                continue
-            base, ext = os.path.splitext(dst)
-            i = 2
-            while os.path.lexists(f'{base}_{i}{ext}'):
-                i += 1
-            dst = f'{base}_{i}{ext}'
-        os.symlink(s, dst)
-        print('素材 ->', s)
+        link_one(s, mat)
 
 
 def new(name, srcs):
@@ -63,7 +130,7 @@ def new(name, srcs):
         proj = os.path.join(ROOT, datetime.date.today().strftime('%Y%m%d') + '_' + name)
         for s in SUBS:
             os.makedirs(os.path.join(proj, s), exist_ok=True)
-        with open(os.path.join(proj, '项目说明.md'), 'w') as f:
+        with open(os.path.join(proj, '项目说明.md'), 'w', encoding='utf-8') as f:
             f.write(f'# {name}\n\n- 建立：{datetime.datetime.now():%Y-%m-%d %H:%M}\n- 需求：\n- 状态：进行中\n\n'
                     '## 素材来源\n\n'
                     '## 文件夹\n\n- 素材/ 原素材的快捷方式（删掉不影响原文件）\n- 脚本/ 制作脚本和文案\n'
@@ -74,7 +141,7 @@ def new(name, srcs):
     link(proj, srcs)
     if srcs:
         note = os.path.join(proj, '项目说明.md')
-        txt = open(note).read()
+        txt = open(note, encoding='utf-8').read()
         add = ''.join(f'- {os.path.abspath(os.path.expanduser(s))}\n' for s in srcs
                       if os.path.exists(os.path.expanduser(s)) and os.path.abspath(os.path.expanduser(s)) not in txt)
         if add:
@@ -83,7 +150,7 @@ def new(name, srcs):
             head = txt[:i].rstrip('\n') + '\n'
             if head.endswith('## 素材来源\n'):
                 head += '\n'
-            open(note, 'w').write(head + add + '\n' + txt[i:])
+            open(note, 'w', encoding='utf-8').write(head + add + '\n' + txt[i:])
     print(proj)
 
 
@@ -97,7 +164,7 @@ def ls():
         st = '?'
         n = os.path.join(p, '项目说明.md')
         if os.path.exists(n):
-            m = re.search(r'- 状态：(.*)', open(n).read())
+            m = re.search(r'- 状态：(.*)', open(n, encoding='utf-8').read())
             st = m.group(1).strip() if m else '?'
         out = len([f for f in os.listdir(os.path.join(p, '成片')) if not f.startswith('.')]) if os.path.isdir(os.path.join(p, '成片')) else 0
         print(f'{d}  {size(p)}  状态:{st}  成片:{out} 个')

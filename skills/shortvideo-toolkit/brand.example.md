@@ -1,6 +1,6 @@
 # 品牌要求（示例）
 
-> **推荐用配置向导生成**：`python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --only 品牌`，一问一答，logo 拖进去就行。
+> **推荐用配置向导生成**：`python3 <本技能目录>/scripts/configure.py --only 品牌`（Windows 用 `python`），一问一答，logo 拖进去就行。
 > 也可以在 Claude Code 里说「帮我设置品牌要求」。想手写的话，复制成同目录的 `brand.md` 再改。`brand.md` 只在本机，不进 git。
 > shortvideo-toolkit 每次开工都会先读 `brand.md`。这里写画面里**必须有什么**，不写版式、配色、动效（那些每条片子重新设计）。
 > 不需要品牌要求就不要建 `brand.md`。下面每一节都是可选的，用不到就删掉。

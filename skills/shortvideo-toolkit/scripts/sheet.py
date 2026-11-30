@@ -4,14 +4,11 @@
 """
 import glob, os, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont
+import compat
 
 
 def _font(size):
-    for p in ['/System/Library/Fonts/Menlo.ttc', '/System/Library/Fonts/Helvetica.ttc',
-              '/System/Library/Fonts/SFNSMono.ttf']:
-        if os.path.exists(p):
-            return ImageFont.truetype(p, size)
-    return ImageFont.load_default()
+    return compat.label_font(size)
 
 
 def sheet(src, out, step=1.0, cols=8, width=200, t0=0.0, t1=None):
@@ -40,6 +37,7 @@ def sheet(src, out, step=1.0, cols=8, width=200, t0=0.0, t1=None):
         im.paste(fr, ((i % cols) * w, (i // cols) * h))
         os.remove(p)
     os.rmdir(tmp)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     im.save(out, quality=85)
     print(f'-> {out}  {len(fs)} 帧')
 

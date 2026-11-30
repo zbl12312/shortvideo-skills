@@ -22,6 +22,7 @@
 import datetime, filecmp, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compat
 import notes as notes_mod
 
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +31,8 @@ try:
 except FileNotFoundError:
     CFG = {}
 ROOT = os.path.abspath(os.path.expanduser(os.environ.get('ASSET_INTAKE_LIBRARY') or CFG.get('library') or '~/短视频素材库'))
-REGISTRY = os.environ.get('ASSET_INTAKE_REGISTRY') or CFG.get('registry', '')
+REGISTRY = (os.environ.get('ASSET_INTAKE_REGISTRY') or CFG.get('registry') or      # 没写就用同级 shortvideo-toolkit 的登记表
+            os.path.join(os.path.dirname(SKILL), 'shortvideo-toolkit', 'library', 'libraries.json'))
 TEMPLATES = os.path.join(SKILL, 'templates')
 LIB, IDX, KB = (os.path.join(ROOT, x) for x in ('素材库', '素材索引', '知识库'))
 CLIPS, NOTES_MD = os.path.join(IDX, 'clips.json'), os.path.join(LIB, '素材备注.md')
@@ -41,8 +43,6 @@ VIDEO_EXT = {'.mp4', '.mov', '.m4v', '.avi', '.mkv', '.mts', '.m2ts', '.webm', '
 IMAGE_EXT = {'.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.bmp', '.gif', '.heic', '.heif'}
 DOC_EXT = {'.md', '.txt', '.docx', '.doc', '.pdf', '.html', '.htm', '.rtf', '.pptx', '.ppt', '.xlsx', '.xls', '.csv', '.pages', '.key', '.numbers'}
 JUNK_EXT = {'.lrf', '.thm', '.xmp', '.aae', '.ds_store', '.ini', '.db', '.tmp', '.part', '.crdownload', '.lnk', '.url'}
-FONT_PATH = next((p for p in ('/System/Library/Fonts/Menlo.ttc', '/System/Library/Fonts/SFNSMono.ttf',
-                              '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf') if os.path.exists(p)), '/System/Library/Fonts/Menlo.ttc')
 
 
 def die(msg):
@@ -76,6 +76,15 @@ def sha256(p):
     return h.hexdigest()
 
 
+def inside(p, root):
+    """p 是否在 root 里面。Windows 上两个路径不在同一个盘时 commonpath 会报错，当作不在。"""
+    p, root = os.path.realpath(p), os.path.realpath(root)
+    try:
+        return os.path.commonpath([p, root]) == root
+    except ValueError:
+        return False
+
+
 def stamp():
     return datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
 
@@ -83,7 +92,7 @@ def stamp():
 # ---------------------------------------------------------------- 分析：视频
 
 def probe(f):
-    r = subprocess.run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', f], capture_output=True, text=True)
+    r = subprocess.run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', f], capture_output=True, text=True, encoding='utf-8', errors='replace')
     j = json.loads(r.stdout or '{}')
     vs = [s for s in j.get('streams', []) if s.get('codec_type') == 'video' and s.get('disposition', {}).get('attached_pic') != 1]
     if not vs:
@@ -117,7 +126,7 @@ def frame(f, t, w, h):
 def video_strip(f, label, dur, w, h, dst):
     """与库内已有缩略条同一格式：6 帧 + 40px 标题栏（黄色时间、右侧编号与时长）。竖屏 300×534，横屏 534×300。"""
     from PIL import Image, ImageDraw, ImageFont
-    font = ImageFont.truetype(FONT_PATH, 26)
+    font = compat.label_font(26)            # 能显示中文的字体（标题栏里的 id 可能是中文）
     fw, fh = (300, 534) if h >= w else (534, 300)
     times = [round(dur * (i + 0.5) / 6, 2) for i in range(6)]
     im = Image.new('RGB', (fw * 6, fh + 40), (17, 17, 17))
@@ -137,7 +146,7 @@ def video_strip(f, label, dur, w, h, dst):
 def video_sheet(f, dur, w, h, dst, n=12):
     """标注用接触表：n 帧 4 列，每帧标时间。"""
     from PIL import Image, ImageDraw, ImageFont
-    font = ImageFont.truetype(FONT_PATH, 22)
+    font = compat.label_font(22)
     fw, fh = (270, 480) if h >= w else (480, 270)
     cols = 4
     rows = (n + cols - 1) // cols
@@ -158,7 +167,7 @@ def video_stats(f, dur, has_audio):
     motion = float(np.mean([np.abs(fr[i + 1] - fr[i]).mean() for i in range(len(fr) - 1)])) if len(fr) > 1 else 0.0
     amean = amax = None
     if has_audio:
-        vd = subprocess.run(['ffmpeg', '-v', 'info', '-i', f, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], capture_output=True, text=True).stderr
+        vd = subprocess.run(['ffmpeg', '-v', 'info', '-i', f, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
         g = lambda k: (lambda m: float(m.group(1)) if m else None)(re.search(k + r': (-?[\d.]+) dB', vd))
         amean, amax = g('mean_volume'), g('max_volume')
     return round(motion, 1), round(float(np.mean(fr)), 1), amean, amax
@@ -193,9 +202,16 @@ def image_info(f, thumb_dst):
     from PIL import Image
     src, tmp = f, None
     if f.lower().endswith(('.heic', '.heif')):
-        tmp = tempfile.NamedTemporaryFile(suffix='.png', delete=False).name
-        subprocess.run(['sips', '-s', 'format', 'png', f, '--out', tmp], capture_output=True)
-        src = tmp
+        if compat.IS_MAC and shutil.which('sips'):              # macOS 自带，旋转方向也处理好了
+            tmp = tempfile.NamedTemporaryFile(suffix='.png', delete=False).name
+            subprocess.run(['sips', '-s', 'format', 'png', f, '--out', tmp], capture_output=True)
+            src = tmp
+        else:                                                   # Windows / Linux：用 pillow-heif 直接读
+            try:
+                import pillow_heif
+                pillow_heif.register_heif_opener()
+            except ImportError:
+                raise RuntimeError('读 HEIC 照片需要 pillow-heif：python -m pip install pillow-heif')
     try:
         im = Image.open(src)
         fmt, mode = (im.format or os.path.splitext(f)[1][1:]).lower(), im.mode
@@ -237,15 +253,123 @@ def image_info(f, thumb_dst):
             os.remove(tmp)
 
 
+def _zip_text(f, pattern, para_end):
+    """docx / pptx / xlsx 都是 zip 包着的 XML：把段落结尾换成换行，去掉标签。不依赖任何系统命令或第三方库。"""
+    import html, zipfile
+    with zipfile.ZipFile(f) as z:
+        names = [n for n in z.namelist() if re.fullmatch(pattern, n)]
+        names.sort(key=lambda n: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', n)])
+        out = []
+        for name in names:
+            x = z.read(name).decode('utf-8', 'replace')
+            x = re.sub(r'<w:tab/>|<a:tab/>', '\t', x)
+            x = re.sub(para_end, '\n', x)
+            out.append(html.unescape(re.sub(r'<[^>]+>', '', x)))
+    return '\n'.join(out)
+
+
+RTF_SKIP = {'fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer', 'headerl', 'headerr',
+            'footerl', 'footerr', 'listtable', 'listoverridetable', 'themedata', 'colorschememapping', 'datastore',
+            'latentstyles', 'rsidtbl', 'generator', 'xmlnstbl', 'mmathPr', 'filetbl', 'revtbl', 'pgdsctbl'}
+RTF_CHARS = {'par': '\n', 'line': '\n', 'sect': '\n', 'page': '\n', 'row': '\n', 'tab': '\t', 'cell': '\t',
+             'emdash': '—', 'endash': '–', 'lquote': '‘', 'rquote': '’', 'ldblquote': '“', 'rdblquote': '”', 'bullet': '•'}
+
+
+def rtf_text(data):
+    """RTF → 纯文本。中文 RTF 有两种写法：\\'c4\\'e3（按 \\ansicpg 指定的代码页，中文一般是 936 = GBK）和 \\u20320?（Unicode）。"""
+    import codecs
+    s = data.decode('latin-1')
+    m = re.search(r'\\ansicpg(\d+)', s)
+    enc = f'cp{m.group(1)}' if m else 'cp1252'
+    try:
+        codecs.lookup(enc)
+    except LookupError:
+        enc = 'cp1252'
+    out, buf, stack = [], bytearray(), []
+    ignorable, uc, skip = False, 1, 0
+
+    def flush():
+        if buf:
+            out.append(buf.decode(enc, 'replace'))
+            buf.clear()
+    tok = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^a-zA-Z])|([{}])|[\r\n]+|(.)", re.S)
+    for word, arg, hexv, sym, brace, ch in tok.findall(s):
+        if brace == '{':
+            flush(); stack.append((ignorable, uc))
+        elif brace == '}':
+            flush(); ignorable, uc = stack.pop() if stack else (False, 1)
+        elif hexv:
+            if skip:
+                skip -= 1
+            elif not ignorable:
+                buf.append(int(hexv, 16))
+        elif sym:
+            if sym == '*':
+                ignorable = True
+            elif not ignorable and sym in '\\{}~':
+                flush(); out.append('\xa0' if sym == '~' else sym)
+        elif word:
+            if word in RTF_SKIP:
+                ignorable = True
+            elif ignorable:
+                continue
+            elif word == 'uc':
+                uc = int(arg or 1)
+            elif word == 'u':
+                flush(); v = int(arg or 0); out.append(chr(v + 65536 if v < 0 else v)); skip = uc
+            elif word in RTF_CHARS:
+                flush(); out.append(RTF_CHARS[word])
+        elif ch:
+            if skip:
+                skip -= 1
+            elif not ignorable:
+                flush(); out.append(ch)
+    flush()
+    return re.sub(r'\n{3,}', '\n\n', ''.join(out)).strip()
+
+
+def pdf_text(f, pages=20):
+    """先用 Python 库读（PyMuPDF 或 pypdf，各系统通用）；都没装时 macOS 用 Spotlight 的索引文字。"""
+    try:
+        import fitz
+        with fitz.open(f) as doc:
+            return '\n'.join(doc[i].get_text() for i in range(min(pages, len(doc))))
+    except ImportError:
+        pass
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(f)
+        return '\n'.join((p.extract_text() or '') for p in r.pages[:pages])
+    except ImportError:
+        pass
+    if shutil.which('mdls'):
+        t = subprocess.run(['mdls', '-raw', '-name', 'kMDItemTextContent', f], capture_output=True, text=True,
+                           encoding='utf-8', errors='replace').stdout
+        return '' if t.strip() == '(null)' else t
+    return '(读 PDF 需要 pypdf：python -m pip install pypdf)'
+
+
 def doc_preview(f, n=1500):
     ext = os.path.splitext(f)[1].lower()
+    mac_textutil = compat.IS_MAC and shutil.which('textutil')
     try:
         if ext in ('.md', '.txt', '.csv', '.html', '.htm'):
             txt = open(f, encoding='utf-8', errors='replace').read()
-        elif ext in ('.docx', '.doc', '.rtf', '.pages'):
-            txt = subprocess.run(['textutil', '-convert', 'txt', '-stdout', f], capture_output=True, text=True).stdout
+        elif ext == '.docx':
+            txt = _zip_text(f, r'word/document\.xml', r'</w:p>')
+        elif ext == '.pptx':
+            txt = _zip_text(f, r'ppt/slides/slide\d+\.xml', r'</a:p>')
+        elif ext == '.xlsx':
+            txt = _zip_text(f, r'xl/sharedStrings\.xml', r'</si>')
+        elif ext == '.rtf':
+            txt = rtf_text(open(f, 'rb').read())
         elif ext == '.pdf':
-            txt = subprocess.run(['mdls', '-raw', '-name', 'kMDItemTextContent', f], capture_output=True, text=True).stdout
+            txt = pdf_text(f)
+        elif ext in ('.doc', '.pages') and mac_textutil:
+            txt = subprocess.run(['textutil', '-convert', 'txt', '-stdout', f], capture_output=True, text=True,
+                                 encoding='utf-8', errors='replace').stdout
+        elif ext in ('.doc', '.pages', '.ppt', '.xls', '.key', '.numbers'):
+            txt = f'(这台电脑读不了 {ext} 的文字，入库没问题；要让 Claude 看内容，请另存为 .docx / .pptx / .xlsx 或 .pdf)'
         else:
             txt = ''
     except Exception as e:
@@ -320,7 +444,7 @@ def cmd_stage(args):
             files.append((a, set(os.listdir(os.path.dirname(a)))))
         else:
             die(f'找不到：{a}')
-    if os.path.realpath(ROOT) in {os.path.realpath(os.path.commonpath([ROOT, f])) for f, _ in files}:
+    if any(inside(f, ROOT) for f, _ in files):
         die('要入库的文件已经在素材库所在文件夹里了，不要从库内再入库')
     for p in pruned:
         print(f'跳过素材库自己的文件夹：{p}', file=sys.stderr)
@@ -341,7 +465,7 @@ def cmd_stage(args):
         it['sha256'] = h
         dup = next((p for p in sizes.get(it['size'], []) if sha256(p) == h), None)
         if dup:
-            it.update(status='dup', reason=f'与库内文件完全相同：{os.path.relpath(dup, ROOT)}')
+            it.update(status='dup', reason=f'与库内文件完全相同：{compat.posix(os.path.relpath(dup, ROOT))}')
             continue
         if h in seen:
             it.update(status='dup', reason=f'与本批第 {seen[h]} 个文件完全相同')
@@ -351,7 +475,7 @@ def cmd_stage(args):
         shutil.copy2(src, staged)
         if not filecmp.cmp(src, staged, shallow=False):
             die(f'复制校验失败：{src}')
-        it.update(status='new', staged=os.path.relpath(staged, batch))
+        it.update(status='new', staged=compat.posix(os.path.relpath(staged, batch)))
         tag = f'{n:03d}'
         try:
             if it['kind'] == 'video':
@@ -367,7 +491,7 @@ def cmd_stage(args):
                 it['motion'], it['brightness'], it['audio_mean_db'], it['audio_max_db'] = video_stats(staged, pr['duration'], pr['has_audio'])
                 if asr_on and pr['has_audio'] and (-99 if it['audio_max_db'] is None else it['audio_max_db']) > -45:   # 0.0 dB（削顶）也要转写
                     tr = asr(staged)
-                    json.dump(tr, open(os.path.join(batch, 'analysis', f'{tag}.asr.json'), 'w'), ensure_ascii=False, indent=1)
+                    json.dump(tr, open(os.path.join(batch, 'analysis', f'{tag}.asr.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
                     it['asr'] = f'analysis/{tag}.asr.json'
                     it['asr_lines'] = len(tr['segments'])
             elif it['kind'] == 'image':
@@ -563,7 +687,7 @@ def build_entry(it, a, batch):
                 e[f] = a[f]
         tr = a.get('transcript')
         if tr is None and it.get('asr'):
-            tr = json.load(open(os.path.join(batch, it['asr'])))['segments']
+            tr = json.load(open(os.path.join(batch, it['asr']), encoding='utf-8'))['segments']
         if a.get('speech') or tr:
             e['transcript'] = f"notes/{a['id']}.json"
         if a.get('source'):
@@ -605,7 +729,7 @@ def add_sections(tpl, sections):
                     [f'{{{{视频表 文件夹={f}}}}}', '', f'{{{{片段详情 文件夹={f} 问题=注意行}}}}', '']
             at = next((i for i, ln in enumerate(lines) if ln.startswith('## 图片素材')), len(lines))
         else:
-            heading = s.get('heading') or f"### `{f}/`（{{{{数量 文件夹={f}}}}}）"
+            heading = s.get('heading') or f"### `{f}/`（{{{{数量 文件夹={f} 类型=image}}}}）"
             block = [heading, ''] + ([s['intro'], ''] if s.get('intro') else []) + [f'{{{{图片表 文件夹={f}}}}}', '']
             at = next((i for i, ln in enumerate(lines) if ln.strip() == '{{其余}}'), len(lines))
             if at == len(lines):
@@ -631,7 +755,7 @@ def update_registry(idx):
     reg = os.path.expanduser(REGISTRY)
     if not reg or not os.path.isfile(reg):
         return None
-    d = json.load(open(reg))
+    d = json.load(open(reg, encoding='utf-8'))
     nv = sum(1 for c in idx['clips'] if c.get('kind', 'video') == 'video')
     ni = sum(1 for c in idx['clips'] if c.get('kind') == 'image')
     hit = False
@@ -675,8 +799,8 @@ def cmd_commit(args):
     if not args:
         die('要给暂存批次目录')
     batch = os.path.abspath(args[0])
-    man = json.load(open(os.path.join(batch, 'manifest.json')))
-    ann = json.load(open(os.path.join(batch, 'annotations.json')))
+    man = json.load(open(os.path.join(batch, 'manifest.json'), encoding='utf-8'))
+    ann = json.load(open(os.path.join(batch, 'annotations.json'), encoding='utf-8'))
     idx = load_index()
     errs, warns = validate(man, ann, idx)
     for w in warns:
@@ -724,7 +848,7 @@ def cmd_commit(args):
             note = {k: e.get(k) for k in ('file', 'title', 'scene', 'description', 'subjects', 'shot_size', 'camera_move', 'people',
                                           'segments', 'best_range', 'use_for', 'quality', 'issues', 'keywords', 'products')}
             note['transcript'] = tr
-            asr_note = json.load(open(os.path.join(batch, it['asr'])))['note'] if it.get('asr') else '未转写（无音轨或音量很低）'
+            asr_note = json.load(open(os.path.join(batch, it['asr']), encoding='utf-8'))['note'] if it.get('asr') else '未转写（无音轨或音量很低）'
             note['transcript_note'] = a.get('transcript_note') or (asr_note if tr else '无可转写的人声')
             save_json(os.path.join(IDX, 'notes', f"{e['id']}.json"), note)
         else:
@@ -737,7 +861,7 @@ def cmd_commit(args):
             die(f'知识库里已有同名文件：{dst}')
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.move(os.path.join(batch, it['staged']), dst)
-        doc_paths.append(os.path.relpath(dst, KB))
+        doc_paths.append(compat.posix(os.path.relpath(dst, KB)))
     vids = [c for c in idx['clips'] if c.get('kind', 'video') == 'video'] + [e for e in added if e.get('kind') == 'video']
     imgs = [c for c in idx['clips'] if c.get('kind') == 'image'] + [e for e in added if e.get('kind') == 'image']
     idx['clips'] = vids + imgs
@@ -750,14 +874,15 @@ def cmd_commit(args):
     save_json(CLIPS, idx)
     tpl = open(TEMPLATE, encoding='utf-8').read()
     sections = list(ann.get('batch_note', {}).get('sections', []))
-    known = {s['folder'].strip('/') for s in sections}
-    for e in added:
-        f = os.path.dirname(e['path'])
-        if f not in known and not covered_in(tpl, f, e.get('kind', 'video')):
-            sections.append({'folder': f, 'kind': e.get('kind', 'video')})
-            known.add(f)
     for s_ in sections:
         s_.setdefault('kind', next((e.get('kind', 'video') for e in added if e['path'].startswith(s_['folder'].strip('/') + '/')), 'video'))
+    # 按（文件夹, 类型）补小节：同一个文件夹里视频和图片都有时，两种各要一节，否则其中一种会漏进“未写进模板”
+    known = {(s_['folder'].strip('/'), s_['kind']) for s_ in sections}
+    for e in added:
+        f, k = os.path.dirname(e['path']), e.get('kind', 'video')
+        if (f, k) not in known and not covered_in(tpl, f, k):
+            sections.append({'folder': f, 'kind': k})
+            known.add((f, k))
     tpl = add_sections(tpl, sections)
     hb = ann.get('batch_note', {}).get('header_bullet')
     if hb and not hb.startswith('（可选）'):
@@ -839,7 +964,7 @@ def check(quiet=False):
         for fn in fns:
             if fn.startswith('.') or (dp == LIB and fn == '素材备注.md'):
                 continue
-            rel = os.path.relpath(os.path.join(dp, fn), LIB)
+            rel = compat.posix(os.path.relpath(os.path.join(dp, fn), LIB))
             if rel not in paths:
                 probs.append(f'库里有文件但没登记：{rel}')
     if os.path.isdir(STAGE) and os.listdir(STAGE):

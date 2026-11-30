@@ -1,6 +1,6 @@
 """配置向导：一步步设置 项目文件夹、素材库、品牌要求（brand.md）、音效库。第一次安装时 install.sh 会自动运行，以后随时可以重新运行。
 
-用法：
+用法（Windows 上把 python3 换成 python）：
   python3 configure.py                    交互式向导（四步，中途 Ctrl+C 退出什么都不会改）
   python3 configure.py --only 品牌        只重新配置某一项：文件夹 / 品牌 / 音效
   python3 configure.py --status           只看当前配置情况
@@ -23,6 +23,9 @@
 """
 import datetime, json, os, re, shlex, shutil, subprocess, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compat
+
 try:
     import readline  # noqa: F401  让输入时可以左右移动、删除中文
 except Exception:
@@ -42,7 +45,10 @@ BRAND_DIR = os.path.join(SKILL, 'brand')
 ANSWERS = os.path.join(BRAND_DIR, 'answers.json')   # 上次填的品牌答案：重新填写时当默认值，Claude 帮用户改品牌时也读它
 INTAKE = os.path.join(AI, 'scripts', 'intake.py')
 HOME = os.path.expanduser('~')
-ME = '~/' + os.path.relpath(os.path.abspath(__file__), HOME) if os.path.abspath(__file__).startswith(HOME + '/') else os.path.abspath(__file__)
+PY = compat.PY
+FINDER = '资源管理器' if compat.IS_WIN else '访达'
+HOME_HINT = (f'路径里的 ~ 代表你的用户文件夹（{HOME}）。' if compat.IS_WIN else
+             '路径里的 ~ 代表你的个人文件夹（访达左侧那个小房子图标）。')
 
 DEFAULT_PROJECTS = '~/短视频项目'
 DEFAULT_LIBRARY = '~/短视频素材库'
@@ -54,6 +60,8 @@ PLATFORMS = ['抖音', '视频号', '小红书', '快手']
 CONFIRMS = ['logo 和口号的使用', '画面里出现的其他公司品牌（客户、合作方、竞品）', '产品参数、价格、认证等说法', '出镜人物的肖像授权']
 
 TTY = sys.stdout.isatty()
+if compat.IS_WIN and TTY:
+    os.system('')          # 打开 Windows 控制台的颜色支持
 c = lambda code: (lambda s: f'\033[{code}m{s}\033[0m' if TTY else s)
 bold, dim, green, yellow, red, cyan = c('1'), c('2'), c('32'), c('33'), c('31'), c('36')
 
@@ -75,7 +83,12 @@ def block(lines):
 
 def tilde(p):
     p = os.path.abspath(os.path.expanduser(p))
-    return '~' + p[len(HOME):] if p == HOME or p.startswith(HOME + '/') else p
+    if p == HOME or p.startswith(HOME.rstrip(os.sep) + os.sep):
+        return '~' + p[len(HOME):].replace(os.sep, '/')
+    return p
+
+
+ME = tilde(os.path.abspath(__file__))
 
 
 def ask(question, default='', hint=''):
@@ -125,15 +138,19 @@ def ask_pick(question, options, default, multi=False, hint=''):
 
 
 def parse_path(a):
-    """把输入（包括从访达拖进终端的路径：空格带反斜杠、可能带引号）变成绝对路径。"""
+    """把输入变成绝对路径。拖进窗口的路径：macOS 终端里空格前带反斜杠、可能带引号；
+    Windows 里带双引号（PowerShell 有时前面还有 & ）。Windows 路径本身用反斜杠，不能按 shell 规则拆。"""
     a = a.strip()
     if not a:
         return ''
-    try:
-        parts = shlex.split(a)
-        a = ' '.join(parts) if parts else a
-    except ValueError:
-        a = a.strip('\'"')
+    if compat.IS_WIN:
+        a = re.sub(r'^&\s*', '', a).strip().strip('\'"')
+    else:
+        try:
+            parts = shlex.split(a)
+            a = ' '.join(parts) if parts else a
+        except ValueError:
+            a = a.strip('\'"')
     return os.path.abspath(os.path.expanduser(a))
 
 
@@ -172,14 +189,30 @@ def step_title(n, total, title, tag):
 
 FORBIDDEN = ['/', HOME, '/System', '/Library', '/Applications', '/usr', '/bin', '/sbin', '/private', '/etc', '/var',
              '/Volumes', os.path.join(HOME, 'Library'), os.path.join(HOME, 'Desktop'), os.path.join(HOME, 'Documents'),
-             os.path.join(HOME, 'Downloads'), os.path.join(HOME, 'Movies'), os.path.join(HOME, 'Pictures')]
+             os.path.join(HOME, 'Downloads'), os.path.join(HOME, 'Movies'), os.path.join(HOME, 'Pictures'),
+             os.path.join(HOME, 'Videos'), os.path.join(HOME, 'OneDrive')]
+WIN = os.environ.get('WINDIR') or r'C:\Windows'
+SYS_DIRS = ([WIN, os.environ.get('ProgramFiles') or r'C:\Program Files', os.environ.get('ProgramFiles(x86)') or r'C:\Program Files (x86)',
+             os.environ.get('ProgramData') or r'C:\ProgramData', os.path.join(HOME, 'AppData')] if compat.IS_WIN else
+            ['/System', '/Library', '/Applications', '/usr', '/bin', '/sbin', '/private', '/etc'])
 CLOUD = ['/Library/Mobile Documents', '/Library/CloudStorage', 'Dropbox', 'OneDrive', 'Google Drive', 'iCloud', '百度网盘',
          'BaiduNetdisk', '坚果云', 'Nutstore']
 
 
 def inside(a, b):
-    a, b = os.path.realpath(a), os.path.realpath(b)
-    return a == b or a.startswith(b.rstrip('/') + '/')
+    """a 是否就是 b 或在 b 里面。不在同一个盘时（Windows）commonpath 会报错，当作不在。"""
+    a, b = os.path.normcase(os.path.realpath(a)), os.path.normcase(os.path.realpath(b))
+    try:
+        return os.path.commonpath([a, b]) == b
+    except ValueError:
+        return False
+
+
+def is_drive_root(p):
+    """整个磁盘的根：/、/Volumes/某盘、C:\\、F:\\。"""
+    rp = os.path.realpath(p)
+    drive, rest = os.path.splitdrive(rp)
+    return rest in ('', '\\', '/') or rp in ('/', '/Volumes') or os.path.dirname(rp) == '/Volumes'
 
 
 def is_library(p):
@@ -212,12 +245,13 @@ def check_folder(p, role, other=None):
     errs, warns, notes, alt = [], [], [], None
     name = '项目文件夹' if role == 'projects' else '素材库'
     rp = os.path.realpath(p)
-    if any(rp == os.path.realpath(f) for f in FORBIDDEN if os.path.exists(f)) or rp in ('/', '/Volumes'):
-        errs.append(f'不能直接用这个系统/常用文件夹本身，要在它里面新建一个专门的文件夹，例如 {tilde(os.path.join(p, "短视频项目" if role == "projects" else "短视频素材库"))}')
+    same = lambda x, y: os.path.normcase(x) == os.path.normcase(y)
+    if any(same(rp, os.path.realpath(f)) for f in FORBIDDEN if os.path.exists(f)) or (is_drive_root(p) and not os.path.dirname(rp) == '/Volumes'):
+        errs.append(f'不能直接用这个系统/常用文件夹或整个磁盘，要在它里面新建一个专门的文件夹，例如 {tilde(os.path.join(p, "短视频项目" if role == "projects" else "短视频素材库"))}')
     if inside(p, SKILLS) or inside(p, os.path.join(HOME, '.claude')):
         errs.append('不能放在 ~/.claude 里（那是 Claude Code 自己的文件夹）')
-    for sys_dir in ('/System', '/Library', '/Applications', '/usr', '/bin', '/sbin', '/private', '/etc'):
-        if inside(p, sys_dir) and not inside(p, '/Volumes') and not inside(p, HOME):
+    for sys_dir in SYS_DIRS:
+        if inside(p, sys_dir) and not inside(p, '/Volumes') and (compat.IS_WIN or not inside(p, HOME)):
             errs.append('不能放在系统文件夹里')
             break
     if os.path.exists(p) and not os.path.isdir(p):
@@ -234,7 +268,7 @@ def check_folder(p, role, other=None):
         warns.append('这像是一个云同步文件夹（iCloud / 网盘）。视频文件很大，会一直往云上传，建议换一个不同步的位置')
     elif inside(p, os.path.join(HOME, 'Desktop')) or inside(p, os.path.join(HOME, 'Documents')):
         notes.append('提示：如果你开了 iCloud 的「桌面与文稿」同步，这里的大文件会被上传到 iCloud，那就换个位置')
-    on_ext = p.startswith('/Volumes/')
+    on_ext = p.startswith('/Volumes/')     # macOS 外置盘；Windows 上分不清，不提示
     if on_ext and role == 'projects':
         warns.append('项目文件夹在外置硬盘上：渲染时读写很频繁，外置盘慢，中途掉盘会让渲染失败。建议放本机')
     if on_ext and role == 'library':
@@ -261,7 +295,7 @@ def check_folder(p, role, other=None):
             warns.append(f'这个文件夹里已经有 {n} 个文件/文件夹，但它还不是素材库。\n'
                          '      素材库要用一个新的空文件夹：你现在的素材不用挪，以后让 Claude「整理进素材库」时它会复制进来')
             # 外置盘根目录就在盘里新建；普通文件夹就在它旁边新建（不放进原素材文件夹里面，免得以后整理这个文件夹时把素材库也扫进去）
-            alt = unique(os.path.join(p if os.path.dirname(p) == '/Volumes' else os.path.dirname(p), '短视频素材库'))
+            alt = unique(os.path.join(p if is_drive_root(p) else os.path.dirname(p), '短视频素材库'))
     else:
         if os.path.isdir(p):
             items = visible(p)
@@ -336,8 +370,8 @@ def intro():
            '  ③ 品牌要求（可选）：每条视频都要有的 logo、口号等，填一次，每条自动照做',
            '  ④ 音效库（可选）：你已有的音效文件夹，建个索引方便 Claude 挑声音',
            '',
-           '路径里的 ~ 代表你的个人文件夹（访达左侧那个小房子图标）。',
-           '要选文件夹时，可以直接从访达把文件夹拖进这个窗口，再按回车。'])
+           HOME_HINT,
+           f'要选文件夹时，可以直接从{FINDER}把文件夹拖进这个窗口，再按回车。'])
 
 
 def step_projects(cur, n, total):
@@ -472,7 +506,7 @@ def step_brand(n, total):
                             '帮 Claude 写对主语和说法，例如：一家做户外露营装备的工厂。可以回车跳过')
     ans['slogan'] = ask_text('3/8  有口号（slogan）吗？', old.get('slogan'), '例如：让露营更简单。没有就回车跳过')
     say(bold('4/8  logo 文件'))
-    block(['从访达把 logo 图片拖进这个窗口，再按回车。会复制一份保存起来，原文件不动。',
+    block([f'从{FINDER}把 logo 图片拖进这个窗口，再按回车。会复制一份保存起来，原文件不动。',
            '最好是透明底的 PNG。没有 logo 就直接回车跳过。'])
     say()
     ans['logo'] = ask_logo('logo 文件：', '', old.get('logo'))
@@ -626,8 +660,8 @@ def sfx_config(folders, license_text, library):
     """音效文件夹列表 → asset-intake config 的 sfx 段。root 取这些文件夹的共同上级，每个文件夹是一个来源。"""
     folders = [os.path.abspath(f) for f in folders]
     root = os.path.commonpath([os.path.dirname(f) for f in folders]) if len(folders) > 1 else os.path.dirname(folders[0])
-    srcs = [{'dir': os.path.relpath(f, root), 'prefix': f's{i}', 'source': os.path.basename(f), 'license': license_text}
-            for i, f in enumerate(folders, 1)]
+    srcs = [{'dir': compat.posix(os.path.relpath(f, root)), 'prefix': 's' + 'abcdefghijklmnopqrstuvwxyz'[i % 26],
+             'source': os.path.basename(f), 'license': license_text} for i, f in enumerate(folders)]   # id 形如 sa03_嗖
     return {'name': '音效库', 'root': tilde(root), 'index': tilde(os.path.join(library, '音效索引')), 'sources': srcs}
 
 
@@ -724,7 +758,8 @@ def apply(projects=None, library=None, libname=None, sfx='keep', brand=('keep', 
             os.replace(ANSWERS, ANSWERS + '.bak')
     if library:
         cmd = [sys.executable, INTAKE, 'init'] + (['--name', libname] if libname else [])
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           env=dict(os.environ, PYTHONUTF8='1'))
         out = (r.stdout + r.stderr).strip()
         if r.returncode:
             say(red('  ✗ 建素材库失败：\n' + out))
@@ -768,7 +803,7 @@ def status(show_tip=True):
         say(f'  {opt} 音效库      没有设置（可选）')
     if show_tip:
         say()
-        say(dim(f'  修改配置：python3 {ME}'))
+        say(dim(f'  修改配置：{PY} {ME}'))
     return cur
 
 
@@ -791,9 +826,9 @@ def finish():
            f'4. 做好的视频在：{proj}/<日期_名称>/成片/',
            '',
            '以后要改配置：',
-           f'  python3 {ME}                重新走一遍向导',
-           f'  python3 {ME} --only 品牌    只改品牌（也可以 --only 文件夹 / --only 音效）',
-           f'  python3 {ME} --status       只看当前配置',
+           f'  {PY} {ME}                重新走一遍向导',
+           f'  {PY} {ME} --only 品牌    只改品牌（也可以 --only 文件夹 / --only 音效）',
+           f'  {PY} {ME} --status       只看当前配置',
            '  也可以直接在 Claude Code 里说「帮我修改短视频的品牌设置」。'])
     say()
 

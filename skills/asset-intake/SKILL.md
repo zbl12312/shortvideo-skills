@@ -9,8 +9,8 @@ description: 把新素材（视频、图片、文字资料）整理进公共素�
 
 ## 位置
 
-- 脚本：`~/.claude/skills/asset-intake/scripts/intake.py`（下文简写 `intake.py`）；素材库位置在 `config.json` 的 `library`（本机文件，不进 git，格式见 `config.example.json`）。
-- **还没有素材库**（`intake.py info` 报"还没配置素材库"或"找不到 clips.json"）：用户多半是新手，先用大白话讲清素材库是什么，以及要选一个新的空文件夹（不是现在放素材的文件夹）。然后让用户在终端运行配置向导 `python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --only 文件夹`，或者在对话里问好位置后运行 `python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py -y --library <目录> --library-name <名称>`。它会检查位置、写配置、建好空库和模板，并登记到 shortvideo-toolkit。已经配好位置、只差建库时，直接 `intake.py init [--name 素材库名称]`，已有的文件不会被覆盖。
+- 脚本：本技能目录（这份 SKILL.md 所在的文件夹）下的 `scripts/intake.py`（下文简写 `intake.py`，运行时写完整路径；Windows 上命令是 `python`，不是 `python3`）；素材库位置在 `config.json` 的 `library`（本机文件，不进 git，格式见 `config.example.json`）。
+- **还没有素材库**（`intake.py info` 报"还没配置素材库"或"找不到 clips.json"）：用户多半是新手，先用大白话讲清素材库是什么，以及要选一个新的空文件夹（不是现在放素材的文件夹）。然后让用户在终端运行配置向导（同级的 shortvideo-toolkit 目录下的 `scripts/configure.py --only 文件夹`），或者在对话里问好位置后运行 `<shortvideo-toolkit 目录>/scripts/configure.py -y --library <目录> --library-name <名称>`。它会检查位置、写配置、建好空库和模板，并登记到 shortvideo-toolkit。已经配好位置、只差建库时，直接 `intake.py init [--name 素材库名称]`，已有的文件不会被覆盖。
 - **有多个素材库**（例如某次展会单独一个库，与公共素材库分开）：往另一个库入库时，每条命令前加 `ASSET_INTAKE_LIBRARY=<该库根目录>`（新库同样先 `init`），并读那个库自己的 `素材索引/入库规范.md`。
 - 素材库里（`<library>/`）：
   - `素材库/`：素材本体，按 `编号_名称/` 分文件夹；`素材库/素材备注.md` 是人读版说明，**由脚本生成，不要手改**。
@@ -61,6 +61,12 @@ description: 把新素材（视频、图片、文字资料）整理进公共素�
   - 输出 `sfx.json`、`wave/*.png`、`README.md`，并更新 shortvideo-toolkit 登记表里的数量。
 - **只写客观特征**（时长、各段起止、最响点、起音、明暗、质地等，见索引的 `README.md`），**不写"精选""推荐用于"**，也不手动给音效打用途标签。这是用户的要求：挑哪个声音每条片子自己判断，索引不能替它做决定。
 - 音效文件只读；索引文件夹以外不写东西。
+
+## 不同系统
+
+- macOS：HEIC 照片用系统自带的 `sips` 转，.doc / .pages 用 `textutil` 读文字。
+- Windows / Linux：HEIC 用 pillow-heif 读（安装时已装）；.docx / .pptx / .xlsx / .rtf / .pdf 都能读文字；**.doc 和 .pages 读不了文字**，照样可以入库，汇报时提醒用户另存为 .docx 或 .pdf 才能让 Claude 看内容。
+- 写进 `clips.json` 的路径一律用 `/`，脚本已处理。
 
 ## 什么时候问用户
 

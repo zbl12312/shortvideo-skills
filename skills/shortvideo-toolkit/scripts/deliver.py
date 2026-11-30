@@ -6,7 +6,8 @@
   并对照交付规格（H.264 High、帧率、bt709、-14±1 LUFS、真峰值 ≤ -1.5 dBTP）判定；不达标时逐项写明并以退出码 2 结束。
   python3 deliver.py --check <成片.mp4> [封面秒数]
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 TAG = 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv'   # 新版 ffmpeg 以帧属性为准，只加编码参数不够
 VENC = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-maxrate', '16M', '-bufsize', '32M',
@@ -19,7 +20,7 @@ def probe(path):
     r = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-show_entries',
                         'stream=codec_type,width,height,r_frame_rate,nb_read_packets,profile,color_primaries,'
                         'color_transfer,color_space:format=duration', '-of', 'json', path],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
     return json.loads(r.stdout)
 
 
@@ -46,7 +47,7 @@ def check(path, cover_dur=0.0, fps=None):
         _verdict(bad)
         return
     r = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-map', '0:a', '-af', 'ebur128=peak=true', '-f', 'null',
-                        '-'], capture_output=True, text=True).stderr
+                        '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
     li = re.findall(r'I:\s+(-?[\d.]+) LUFS', r)[-1]
     pk = re.findall(r'Peak:\s+(-?[\d.]+)', r)[-1]
     print(f'响度 {li} LUFS  真峰值 {pk} dBTP')
@@ -56,7 +57,7 @@ def check(path, cover_dur=0.0, fps=None):
         bad.append(f"真峰值 {pk} dBTP，应 ≤ {SPEC['tp']}")
     if cover_dur:
         r = subprocess.run(['ffmpeg', '-hide_banner', '-t', str(cover_dur + 1), '-i', path, '-map', '0:a',
-                            '-af', 'silencedetect=n=-60dB:d=0.05', '-f', 'null', '-'], capture_output=True, text=True).stderr
+                            '-af', 'silencedetect=n=-60dB:d=0.05', '-f', 'null', '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
         ends = re.findall(r'silence_end: ([\d.]+)', r)
         print(f'封面 {cover_dur}s；音频开头静音结束于 {ends[0] if ends else "（开头无静音）"}s')
     _verdict(bad)
@@ -76,6 +77,7 @@ def main():
         if k in args:
             j = args.index(k); opt[k] = args[j + 1]; del args[j:j + 2]
     src, out = args
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     d = probe(src)
     v = next(s for s in d['streams'] if s['codec_type'] == 'video')
     has_a = any(s['codec_type'] == 'audio' for s in d['streams'])

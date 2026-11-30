@@ -4,25 +4,26 @@
       python3 check_env.py --json     # 机器可读
 """
 import glob, importlib, json, os, shutil, subprocess, sys
+import compat
 
 FILTERS = ['drawtext', 'subtitles', 'lut3d', 'zscale', 'tonemap', 'libplacebo', 'loudnorm', 'ebur128']
 LIBS = ['numpy', 'cv2', 'PIL', 'scipy', 'faster_whisper', 'soundfile', 'librosa']
-FONT_DIRS = ['/System/Library/Fonts', '/System/Library/Fonts/Supplemental', '/Library/Fonts',
-             os.path.expanduser('~/Library/Fonts'),
-             '/System/Library/AssetsV2/com_apple_MobileAsset_Font*/*/AssetData']
+FONT_DIRS = compat.font_dirs()
+# 硬件编码器只列本系统可能有的：Mac 是 videotoolbox，Windows 看显卡（NVIDIA nvenc / Intel qsv / AMD amf）
+HW = ['h264_videotoolbox'] if compat.IS_MAC else ['h264_nvenc', 'h264_qsv', 'h264_amf'] if compat.IS_WIN else ['h264_nvenc', 'h264_vaapi']
 FONT_EXT = ('.ttf', '.ttc', '.otf')
 
 
 def ffmpeg_info():
     if not shutil.which('ffmpeg'):
         return {'ffmpeg': None}
-    ver = subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True).stdout.split('\n')[0]
-    flt = subprocess.run(['ffmpeg', '-hide_banner', '-filters'], capture_output=True, text=True).stdout
+    ver = subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.split('\n')[0]
+    flt = subprocess.run(['ffmpeg', '-hide_banner', '-filters'], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
     names = {ln.split()[1] for ln in flt.splitlines() if len(ln.split()) > 2 and ln[:1] == ' '}
-    enc = subprocess.run(['ffmpeg', '-hide_banner', '-encoders'], capture_output=True, text=True).stdout
+    enc = subprocess.run(['ffmpeg', '-hide_banner', '-encoders'], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
     return {'ffmpeg': ver, 'ffprobe': bool(shutil.which('ffprobe')),
             'filters': {f: f in names for f in FILTERS},
-            'encoders': {e: (' ' + e + ' ') in enc for e in ['libx264', 'libx265', 'h264_videotoolbox', 'aac', 'libfdk_aac']}}
+            'encoders': {e: (' ' + e + ' ') in enc for e in ['libx264', 'libx265', 'aac'] + HW}}
 
 
 def libs():
@@ -75,7 +76,8 @@ def whisper_models():
 
 
 def main():
-    info = {'python': sys.version.split()[0], 'cpu': os.cpu_count(), **ffmpeg_info(), 'libs': libs(),
+    info = {'python': sys.version.split()[0], 'python_cmd': compat.PY, 'python_exe': sys.executable, 'os': sys.platform,
+            'cpu': os.cpu_count(), **ffmpeg_info(), 'libs': libs(),
             'whisper_models': whisper_models(), 'fonts': fonts()}
     if '--json' in sys.argv:
         print(json.dumps(info, ensure_ascii=False, indent=1))
@@ -83,7 +85,7 @@ def main():
     if '--brief' in sys.argv:
         brief(info)
         return
-    print(f"Python {info['python']}   CPU {info['cpu']} 核")
+    print(f"Python {info['python']}（命令：{info['python_cmd']}，{info['python_exe']}）   CPU {info['cpu']} 核")
     print(f"ffmpeg: {info['ffmpeg']}")
     if info['ffmpeg']:
         print('  滤镜:', '  '.join(f"{k}{'✓' if v else '✗'}" for k, v in info['filters'].items()))
@@ -102,6 +104,7 @@ def main():
 def brief(info):
     """安装时用的简短版：只说能不能用、缺什么、怎么补。"""
     need = []
+    print(f"  ✓ Python {info['python']}（本机命令：{info['python_cmd']}）")
     ff = info.get('ffmpeg')
     print(f"  {'✓' if ff else '✗'} ffmpeg" + ('' if ff else '：没有，运行 brew install ffmpeg'))
     if ff:

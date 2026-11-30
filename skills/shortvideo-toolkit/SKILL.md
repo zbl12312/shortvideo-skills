@@ -16,11 +16,16 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
 - 以前做过的成片**不是风格参考**，不要复用它的版式、颜色、包装元素或节奏。
 - 用户没说的审美细节，由你基于需求做判断。需要时先出单帧样张给用户看，再整片渲染。
 
+## 路径和命令
+
+- 下文的 `scripts/…`、`brand.md`、`library/…` 都在**本技能目录**里，也就是这份 SKILL.md 所在的文件夹。一般装在 `~/.claude/skills/shortvideo-toolkit/`，也可能装成项目级（某个项目文件夹的 `.claude/skills/` 下）。运行脚本时写完整路径，不要假设当前目录。
+- 命令里的 `python3` 在 Windows 上换成 `python`。`check_env.py` 第一行会显示本机该用哪个命令。
+
 ## 开工前：先看配置（用户多半是新手）
 
 - 每次开工先跑 `python3 scripts/configure.py --status`（不到一秒）。它列出四项：项目文件夹、素材库、品牌要求、音效库。
 - **项目文件夹或素材库是 ✗**：先帮用户配好再开工。用户可能不熟悉这套结构，用大白话讲清每一项是什么、有什么用、有什么要求。讲法照搬向导里的说明，先 Read `scripts/configure.py` 里 `intro`、`step_projects`、`step_library` 的文字。然后二选一：
-  - 让用户自己在终端运行向导（交互式，你的 Bash 工具跑不了）：`python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py`；
+  - 让用户自己在终端运行向导（交互式，你的 Bash 工具跑不了），命令就是 `--status` 最后一行打印的那条；
   - 或者在对话里一项项问，问完用不提问模式写入：`python3 scripts/configure.py -y --projects <目录> --library <目录> --library-name <名称>`。它会检查位置，有问题会报出来（不能用系统文件夹、两个文件夹不能套在一起、云盘和空间不足会提醒）。
   - 最容易错的一点要讲到：素材库要选**新的空文件夹**，不是用户现在放素材的文件夹；现在的素材之后用 asset-intake 复制进来。
 - **素材库是 !（找不到）**：多半是外置盘没插。告诉用户插上盘；不插就只用用户这次给的素材。
@@ -39,7 +44,7 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
 - 底线不变：下文的工作约定（只在项目文件夹里产出、素材只读）、文案合规、品牌要求照旧。
   动效不压人脸，不挡字幕，关键信息要清楚。
 
-## 工具（`~/.claude/skills/shortvideo-toolkit/scripts/`）
+## 工具（本技能目录下的 `scripts/`）
 
 **所有脚本都是命令行工具**，完整用法写在各脚本文件头注释里（先 Read 再用）。`framepipe.py` 和 `layers.py` 也可以在 scene 脚本里 import。
 
@@ -113,12 +118,12 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
   - 苹方没有韩文，很多中文字体没有 ⚡ ✓ 等符号，缺字会渲染成方块。
   - 用 `layers.missing_glyphs()` 检查。缺的字换字体，图标改用矢量绘制。
   - 它比的是整张字形像素：只比外框会把 S、C、2、3 这类外框恰好和缺字方块一样的字母误报成缺字（Avenir 实测）。
-- **macOS 系统字体**：很多在 `/System/Library/AssetsV2/...` 的哈希目录里，路径会变，不要硬编码。用 `layers.find_font()` 查。
-- **zsh**：
+- **macOS 系统字体**（只在 Mac 上）：很多在 `/System/Library/AssetsV2/...` 的哈希目录里，路径会变，不要硬编码。用 `layers.find_font()` 查。
+- **zsh**（macOS 的终端）：
   - 通配符无匹配会直接报错 `no matches found`，要先判断文件是否存在。
   - `echo ===` 也会报错。
   - 变量后面紧跟 `:` 要写成 `${l}:`，否则 `$l:a` 会被当成路径修饰符。
-- **Python 3.9**（macOS 自带）：f-string 的表达式里不能写反斜杠。`python3 -I`（隔离模式）找不到用户目录装的库（PIL 等），只在处理不可信下载文件时用。
+- **Python 3.9**（macOS 自带的版本）：f-string 的表达式里不能写反斜杠。`python3 -I`（隔离模式）找不到用户目录装的库（PIL 等），只在处理不可信下载文件时用。
 - **转写（Whisper）**：
   - 时间戳会漂 0.1–0.3s。长上下文里会多出语气词（"啊"）。
   - 静音或纯音乐段会编出不存在的话（如"优优独播剧场"）。
@@ -146,6 +151,21 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
   - scene 不要在导入时做重活。
   - 读帧器要在 `cleanup()` 里关闭。
 
+## Windows 上要注意
+
+安装脚本和本技能的脚本已经处理了下面这些；你自己现写 scene 脚本、处理脚本时也要照做，这些问题大多不报错，只会悄悄出错。
+
+- **命令**：用 `python`，不是 `python3`。Claude Code 在 Windows 上用 Git Bash 运行命令，路径写 `C:/Users/...` 或 `/c/Users/...` 都行。
+- **编码**：中文 Windows 默认 GBK。自己写的 Python 里，每个 `open()` 都写 `encoding='utf-8'`；读 ffmpeg 等子进程输出时用 `encoding='utf-8', errors='replace'`。安装时已在 Claude Code 的 settings 里设了 `PYTHONUTF8=1`，但不要只靠它。
+- **Python 里写 Windows 路径**：用 `/` 或原始字符串 `r'C:\...'`。普通字符串里 `\a`、`\t`、`\n` 会被转义吃掉，例如 `'C:\Windows\Fonts\arial.ttf'` 里的 `\a` 就坏了。
+- **OpenCV 和中文路径**：`cv2.imread` / `cv2.imwrite` 遇到中文路径会悄悄失败（返回 None / False）。scene 脚本 `import framepipe` 或 `layers` 后已经自动修好；单独写脚本时先 `import compat; compat.cv2_unicode_paths()`。
+- **ffmpeg 滤镜参数里的路径**（`lut3d=`、`subtitles=`、`movie=` 等）：盘符的冒号会被当成分隔符。把 `cwd` 设到文件所在的文件夹、滤镜里只写文件名；不行再转义成 `C\:/...`。普通的 `-i 路径` 不受影响。
+- **写进索引、JSON 的相对路径**：统一用 `/`（`compat.posix()`），否则和别处比较时对不上。
+- **链接**：普通用户不能建符号链接。`newproj.py` 会自动退到硬链接、目录联接；自己建链接时也一样，实在不行才复制，并告诉用户占了多少空间（用户在 Windows 设置里打开「开发人员模式」后就能建符号链接）。
+- **字体**：中文用微软雅黑（msyh.ttc）、黑体（simhei.ttf），韩文用 Malgun Gothic，都在 `C:\Windows\Fonts`。用 `layers.find_font()` 查，不要写死路径。
+- **硬件编码器**：Windows 是 `h264_nvenc`（NVIDIA）/ `h264_qsv`（Intel）/ `h264_amf`（AMD），没有 `h264_videotoolbox`。交付一律用 libx264。
+- **ffmpeg**：要用带 libx264、loudnorm、ebur128、lut3d 的完整版（`winget install Gyan.FFmpeg`）。
+
 ## 交付规格（技术要求，非审美）
 
 - **视频**：1080×1920，30fps，H.264 High@4.2，crf 18，峰值 16Mbps，yuv420p，bt709 标记，faststart。
@@ -168,7 +188,7 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
 
 ## 品牌要求（可选，本机 `brand.md`）
 
-- 开工前看 `~/.claude/skills/shortvideo-toolkit/brand.md` 存不存在：
+- 开工前看本技能目录下的 `brand.md` 存不存在（`configure.py --status` 会显示）：
   - **存在就先读**。里面是用户定的品牌硬性内容，例如片头标题卡写什么、logo 和口号怎么落款、多大、放在哪个高度、要避开平台的哪些区域、额外的交付物和发前确认项。它规定画面里**必须有什么**，不规定版式。
   - **不存在就没有品牌要求**，不要自己往片子里加品牌元素。
 - 用到的 logo 在 `brand/` 文件夹里（`brand.md` 写了文件名和完整路径）。
@@ -176,7 +196,7 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
 - **帮用户设置或修改品牌**（"帮我设置品牌""改一下 logo""换个口号""加个话题标签"）：
   - 有 `brand/answers.json` 就先读它，这是上次填的答案；只改用户要改的那几项。
   - 没有就按向导的 8 个问题逐个问，一次问一两个，别一口气全抛出来：品牌名、一句话介绍、口号、logo 文件（让用户把文件拖进对话或给路径）、logo 出现在哪（标题卡 / 封面 / 片尾 / 角标）、发布平台、固定话题标签、文案注意事项，最后是每条要核对的发前确认项。字段格式见 `scripts/configure.py` 开头的 `--brand-json` 说明。
-  - 把答案写进 `brand/answers.json`，运行 `python3 scripts/configure.py -y --brand-json ~/.claude/skills/shortvideo-toolkit/brand/answers.json`。它会复制 logo、备份旧的 `brand.md`、生成新的。
+  - 把答案写进 `brand/answers.json`，运行 `python3 scripts/configure.py -y --brand-json <本技能目录>/brand/answers.json`。它会复制 logo、备份旧的 `brand.md`、生成新的。
   - 生成后把 `brand.md` 的要点念给用户听，问有没有要改的。用户也可以直接手改 `brand.md`。
 - 版式、动效、配色每条重新设计。改版式前，先出 2–3 个方案的静帧给用户选。
 
@@ -231,7 +251,7 @@ description: 短视频（抖音/视频号/小红书等竖屏）制作的技术�
 
 ## 公共素材库
 
-- 登记表：`~/.claude/skills/shortvideo-toolkit/library/libraries.json`（本机文件，不进 git）；说明（索引格式、字段含义）：`library/README.md`。
+- 登记表：本技能目录下的 `library/libraries.json`（本机文件，不进 git）；说明（索引格式、字段含义）：`library/README.md`。
   - asset-intake 的 `intake.py init` 建新素材库时会自动登记，`sfx-scan` 会自动登记音效库。登记表为空时 `lib.py` 提示"未接入素材库"，只用用户本次提供的素材。
 - 先运行 `python3 scripts/lib.py list`，看接了哪些库、可不可用、各有多少视频/图片（会持续入库，不要写死数字）。
 - 需要补镜头或产品图时：

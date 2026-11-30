@@ -10,6 +10,8 @@
 """
 import os, sys
 import cv2
+import compat
+compat.cv2_unicode_paths()   # Windows：中文路径
 import numpy as np
 
 

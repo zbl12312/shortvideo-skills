@@ -2,6 +2,7 @@
 用法：python3 probe.py <文件夹或文件...> [--json out.json]
 """
 import json, os, subprocess, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 VID = ('.mp4', '.mov', '.m4v', '.mkv', '.avi', '.mts', '.webm')
 AUD = ('.wav', '.mp3', '.m4a', '.aac', '.flac')
@@ -10,7 +11,7 @@ IMG = ('.jpg', '.jpeg', '.png', '.heic', '.webp', '.tif', '.tiff')
 
 def ffprobe(path):
     r = subprocess.run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', path],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
     return json.loads(r.stdout or '{}')
 
 
@@ -97,7 +98,7 @@ def main():
         for n in it['notes']:
             print('       !', n)
     if js:
-        json.dump(items, open(js, 'w'), ensure_ascii=False, indent=1)
+        json.dump(items, open(js, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         print('->', js)
 
 

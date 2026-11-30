@@ -2,7 +2,7 @@
 
 两个给 [Claude Code](https://docs.claude.com/en/docs/claude-code) 用的短视频 skill：让 Claude 用你本地的素材剪竖屏短视频（抖音 / 视频号 / 小红书），并把素材整理成一个可检索的素材库。
 
-> Two Claude Code skills for making vertical short videos from local footage (cut talking-head clips, composite frame by frame, mix, loudness-normalize, deliver to platform spec) and for maintaining a searchable footage library. Docs and prompts are in Chinese. Tested on macOS only.
+> Two Claude Code skills for making vertical short videos from local footage (cut talking-head clips, composite frame by frame, mix, loudness-normalize, deliver to platform spec) and for maintaining a searchable footage library. Docs and prompts are in Chinese. Works on macOS and Windows 10/11 (Linux untested).
 
 | Skill | 做什么 | 怎么触发 |
 |---|---|---|
@@ -44,13 +44,15 @@
 
 **第 1 步：准备好这几样**（已经有的跳过）
 
-- 一台 Mac，装好 [Claude Code](https://docs.claude.com/en/docs/claude-code)。
-- **Homebrew**（Mac 上装软件的工具）：打开 [brew.sh](https://brew.sh)，把首页那一行命令复制到「终端」运行。
-- **ffmpeg**（处理视频的基础工具）：在终端运行 `brew install ffmpeg`。
+| | macOS | Windows 10 / 11 |
+|---|---|---|
+| Claude Code | 按 [官方文档](https://docs.claude.com/en/docs/claude-code) 安装 | 按官方文档安装（Windows 上它需要 Git for Windows，文档里有说明） |
+| Python 3.9 以上 | 系统自带，不用装 | 在 PowerShell 运行 `winget install Python.Python.3.12`，或到 [python.org](https://www.python.org/downloads/) 下载，安装时勾选「Add python.exe to PATH」 |
+| ffmpeg | 先装 [Homebrew](https://brew.sh)，再运行 `brew install ffmpeg` | 在 PowerShell 运行 `winget install Gyan.FFmpeg`，装完**关掉窗口重新打开** |
 
 **第 2 步：下载并安装**
 
-在「终端」里逐行运行：
+macOS：在「终端」里逐行运行
 
 ```bash
 git clone https://github.com/zbl12312/shortvideo-skills.git
@@ -58,11 +60,13 @@ cd shortvideo-skills
 ./install.sh
 ```
 
+Windows：下载仓库（用 git clone，或者在 GitHub 页面点绿色 **Code** → **Download ZIP** 再解压），然后**双击文件夹里的 `install.cmd`**。
+
 **第 3 步：跟着配置向导走**
 
 安装最后会自动打开配置向导，分 4 步：项目文件夹 → 素材库 → 品牌要求 → 音效库。每一步都会说明这是什么、有什么用、有什么要求，并给出默认值；不确定就直接回车。
 
-- 选文件夹、选 logo 时，直接从访达把文件夹或图片**拖进终端窗口**，再按回车。
+- 选文件夹、选 logo 时，直接从访达（Windows 是资源管理器）把文件夹或图片**拖进窗口**，再按回车。
 - 选错位置会提醒你，例如选了云盘、选了现在放素材的乱文件夹、两个文件夹套在一起、磁盘空间不够。
 - 品牌这一步一问一答，问完先给你看生成的 `brand.md`，确认了才保存。
 - 中途按 Ctrl+C 退出，什么都不会改。
@@ -76,7 +80,7 @@ cd shortvideo-skills
 ### 以后想改配置
 
 ```bash
-python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py               # 重新走一遍向导
+python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py               # 重新走一遍向导（Windows 用 python）
 python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --only 品牌   # 只改品牌（或 --only 文件夹 / --only 音效）
 python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --status      # 只看当前配置
 ```
@@ -85,27 +89,29 @@ python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --status      #
 
 ## 系统要求
 
-- **macOS**（只在 macOS 上测试过。asset-intake 用到 `sips` / `textutil` / `mdls` 和 macOS 系统字体，其他系统上会有功能不能用）
-- **Python 3.9+**（macOS 自带的 `/usr/bin/python3` 就行）
-- **ffmpeg / ffprobe**：`brew install ffmpeg`。需要 libx264、loudnorm、ebur128、lut3d，Homebrew 版都有。不需要 drawtext（文字由 Python 渲染）
+- **macOS** 或 **Windows 10 / 11**。Linux 大部分功能应该能用，但没有测试过。
+- **Python 3.9+**：macOS 自带的 `/usr/bin/python3` 就行；Windows 要自己装（见上表）。
+- **ffmpeg / ffprobe**：需要 libx264、loudnorm、ebur128、lut3d。Homebrew 版和 Windows 的 Gyan full 版都有。不需要 drawtext（文字由 Python 渲染）。
 - **Claude Code**
-- 磁盘：Whisper 语音模型第一次用时自动下载，small 约 500MB
+- 磁盘：Whisper 语音模型第一次用时自动下载，small 约 500MB。
 
-## install.sh 做了什么
+## 安装程序做了什么
 
-可以重复运行，用来更新：
+`install.sh`（macOS / Linux）、`install.cmd` / `install.ps1`（Windows）只负责找到 Python 3.9 以上的版本，真正的安装是 `install.py`，各系统一样。可以重复运行，用来更新：
 
 1. 检查 Python 和 ffmpeg，缺了会告诉你怎么装。
-2. 装 Python 依赖（`requirements.txt`：numpy、opencv-python、Pillow、scipy、faster-whisper）。
+2. 装 Python 依赖（`requirements.txt`：numpy、opencv-python、Pillow、scipy、faster-whisper、pypdf；Windows 另装 pillow-heif 读 HEIC 照片）。
 3. 把两个 skill 复制到 `~/.claude/skills/`。原来装过的旧版本移到 `~/.claude/skills-backup/`，你的配置、品牌要求和 logo 自动保留。
+   - Windows 上还会在 Claude Code 的 `settings.json` 里加一个环境变量 `PYTHONUTF8=1`（原文件先备份），让 Claude 运行的 Python 读写中文都用 UTF-8。
 4. 检查环境：ffmpeg 功能、Python 组件、中文字体、语音模型。
 5. 运行配置向导（`scripts/configure.py`）。
 
-常用参数：
+常用参数（Windows 在 PowerShell 里用 `.\install.ps1 参数`，或 `install.cmd 参数`）：
 
 ```bash
 ./install.sh --library /Volumes/素材盘/短视频素材库 --projects ~/短视频项目 -y   # 不提问，用给定位置（品牌、音效以后再配）
-./install.sh --link        # 用软链接安装：改仓库里的文件立即生效，适合自己改 skill
+./install.sh --project-dir ~/视频工作室   # 装成项目级：放进 ~/视频工作室/.claude/skills，只在这个文件夹里启动 Claude Code 时可用
+./install.sh --link        # 用链接安装：改仓库里的文件立即生效，适合自己改 skill
 ./install.sh --no-deps     # 不装 Python 依赖（自己管理环境时）
 ./install.sh --no-config   # 不运行配置向导
 ./install.sh --help
@@ -114,7 +120,22 @@ python3 ~/.claude/skills/shortvideo-toolkit/scripts/configure.py --status      #
 > **Homebrew 的 Python** 不允许 `pip install --user`（报 `externally-managed-environment`）时，先建虚拟环境：
 > `python3 -m venv ~/.venvs/shortvideo && source ~/.venvs/shortvideo/bin/activate && ./install.sh`，
 > 之后要在这个环境里启动 Claude Code。最省事的是直接用 macOS 自带的 `/usr/bin/python3`。
-> 下载慢可以用国内镜像：`PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple ./install.sh`。
+> 下载慢可以用国内镜像：先设置环境变量 `PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple` 再安装。
+
+### Windows 上和 Mac 的不同
+
+这些都已经在脚本里处理好了，列出来是让你知道会看到什么：
+
+| 情况 | 怎么处理的 |
+|---|---|
+| 命令是 `python`，不是 `python3` | 文档里写 `python3` 的地方换成 `python`；Claude 会自己换 |
+| 中文 Windows 默认 GBK 编码 | 所有脚本按 UTF-8 读写；安装时在 Claude Code 设置里加了 `PYTHONUTF8=1` |
+| 普通用户不能建符号链接 | 新建项目时自动改用硬链接（同一个盘）或目录联接（文件夹、跨盘），都不占额外空间；实在不行才复制并告诉你占了多少。打开 Windows 设置里的「开发人员模式」后能直接建符号链接 |
+| OpenCV 读写中文路径会悄悄失败 | 脚本里已换成支持中文路径的读写方式 |
+| ffmpeg 滤镜参数里盘符的冒号 | HDR 转换改成只在参数里写文件名，避开 `C:` |
+| HEIC 照片、Word 文档 | HEIC 用 pillow-heif 读；.docx / .pptx / .xlsx / .rtf / .pdf 都能读文字；老格式 **.doc 和 .pages 读不了文字**，照样能入库，要让 Claude 看内容请另存为 .docx 或 .pdf |
+| 硬件编码器 | 环境检查列的是 nvenc / qsv / amf，没有 Mac 的 videotoolbox，交付本来就用 libx264，不影响 |
+| 装成项目级 | `--project-dir` 装好后，要先 `cd /d 那个文件夹` 再运行 `claude` |
 
 ## 本机配置文件
 
@@ -207,7 +228,10 @@ shortvideo-toolkit 默认按这个规格交付，`deliver.py --check` 不达标�
 
 ```
 shortvideo-skills/
-├── install.sh
+├── install.sh                macOS / Linux 安装入口
+├── install.cmd               Windows 安装入口（双击）
+├── install.ps1               Windows 安装入口（PowerShell）
+├── install.py                真正的安装程序，各系统通用
 ├── requirements.txt
 └── skills/
     ├── shortvideo-toolkit/
@@ -227,7 +251,7 @@ shortvideo-skills/
 
 ## 更新和卸载
 
-- 更新：`git pull && ./install.sh`。本机配置保留，旧版本移到 `~/.claude/skills-backup/`。
+- 更新：`git pull && ./install.sh`（Windows：`git pull` 后双击 `install.cmd`；用压缩包的重新下载解压再双击）。本机配置保留，旧版本移到 `~/.claude/skills-backup/`。
 - 卸载：删掉 `~/.claude/skills/shortvideo-toolkit` 和 `~/.claude/skills/asset-intake`。素材库和视频项目是你的文件，不会被动到。
 
 ## License

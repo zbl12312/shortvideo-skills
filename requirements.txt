@@ -1,6 +1,10 @@
-# shortvideo-toolkit + asset-intake 的 Python 依赖（另需系统里有 ffmpeg / ffprobe：brew install ffmpeg）
+# shortvideo-toolkit + asset-intake 的 Python 依赖（另需系统里有 ffmpeg / ffprobe）
 numpy>=1.24
 opencv-python>=4.8
 Pillow>=10.0
 scipy>=1.10
 faster-whisper>=1.0
+# 素材入库读文档：PDF 文字
+pypdf>=3.0
+# 素材入库读 HEIC 照片：macOS 用系统自带的 sips，其他系统用它
+pillow-heif>=0.13; sys_platform != "darwin"

@@ -7,13 +7,14 @@
     lay = text_layer('标题', fp, 120, (255, 255, 255), index=idx, track=4)   # 预乘 RGBA uint8
     over(frame_bgr, lay, x, y, alpha=0.8)            # 原地合成到 BGR 帧，(x, y) 为图层左上角
 """
-import functools, glob, os
+import functools, glob, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-_DIRS = ['/System/Library/Fonts', '/System/Library/Fonts/Supplemental', '/Library/Fonts',
-         os.path.expanduser('~/Library/Fonts'),
-         '/System/Library/AssetsV2/com_apple_MobileAsset_Font*/*/AssetData']
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compat
+
+_DIRS = compat.font_dirs()
 
 
 @functools.lru_cache(None)
@@ -59,7 +60,8 @@ def _covers(path, idx, chars):
 def find_font(chars='', name=None):
     """按名称和/或字形覆盖找字体，返回 (文件路径, index)；找不到返回 None。"""
     cands = list_fonts(name) if name else _all_faces()
-    pref = ('PingFang', 'Hiragino Sans GB', 'Apple SD Gothic', 'Helvetica')
+    pref = ('PingFang', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK', 'Source Han Sans', 'SimHei',
+            'Apple SD Gothic', 'Malgun Gothic', 'Helvetica', 'Arial')   # macOS / Windows / Linux 常见中文、韩文、英文字体
     cands = sorted(cands, key=lambda x: next((k for k, p in enumerate(pref) if p in x[2]), 99))
     for f, i, _ in cands:
         if not chars or _covers(f, i, chars.replace(' ', '')):

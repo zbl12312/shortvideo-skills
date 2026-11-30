@@ -4,7 +4,7 @@
 所有中间文件都在项目里：<项目>/工作/sfx/src/（解码缓存）、used.json（使用记录）、试听.html。源文件只读。
 
 作为模块（scene/music 脚本里）：
-    sys.path.insert(0, os.path.expanduser('~/.claude/skills/shortvideo-toolkit/scripts'))
+    sys.path.insert(0, r'<shortvideo-toolkit 目录>/scripts')     # 换成本技能的实际位置
     from sfxbank import Bank, track, place, save
     b = Bank(项目目录)
     s = b.get('jy06_嗖Swish', use='片尾海报切换')       # 用途写清楚，会进 used.json 和发前确认
@@ -26,6 +26,7 @@ Sound 属性：x (n,2) float32、sr=48000、peak（最响点距开头秒数）�
     python3 sfxbank.py audition <项目目录>        生成 工作/sfx/试听.html（逐条可点播放，给用户听）
 """
 import datetime, json, os, subprocess, sys
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 
 import numpy as np
 
@@ -165,11 +166,11 @@ class Bank:
         return self._idx
 
     def _record(self, entry):
-        d = json.load(open(self.used_path)) if os.path.exists(self.used_path) else {'used': []}
+        d = json.load(open(self.used_path, encoding='utf-8')) if os.path.exists(self.used_path) else {'used': []}
         key = (entry['id'], entry.get('hit'), entry['use'])
         if not any((u['id'], u.get('hit'), u['use']) == key for u in d['used']):
             d['used'].append(entry)
-            json.dump(d, open(self.used_path, 'w'), ensure_ascii=False, indent=1)
+            json.dump(d, open(self.used_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
     def get(self, ref, use, hit=None, pre=0.004, tail=0.15):
         """ref 是库里的 id 或文件路径。返回切掉开头静音（或只取第 hit 段）的 Sound。"""
@@ -257,7 +258,7 @@ def apply_ops(s, c):
 
 def cmd_track(args):
     proj = args[args.index('--project') + 1] if '--project' in args else '.'
-    spec = json.load(open(args[0]))
+    spec = json.load(open(args[0], encoding='utf-8'))
     dur = float(args[args.index('--dur') + 1]) if '--dur' in args else spec['duration']
     b = Bank(proj)
     buf = track(dur)
@@ -271,7 +272,7 @@ def cmd_used(args):
     p = os.path.join(os.path.abspath(args[0] if args else '.'), '工作', 'sfx', 'used.json')
     if not os.path.exists(p):
         print('本项目没有用过音效库/外部音效文件'); return
-    us = json.load(open(p))['used']
+    us = json.load(open(p, encoding='utf-8'))['used']
     by = {}
     for u in us:
         by.setdefault((u['source'], u['license']), []).append(u)
@@ -289,7 +290,7 @@ def cmd_audition(args):
     if not os.path.exists(p):
         print('没有 used.json'); return
     rows = []
-    for u in json.load(open(p))['used']:
+    for u in json.load(open(p, encoding='utf-8'))['used']:
         f = 'src/' + u['id'].replace('file:', 'file_') + '.wav'
         h = f" 第{u['hit'] + 1}段" if u.get('hit') is not None else ''
         rows.append(f"<tr><td>{u['use']}</td><td>{u['title']}{h}<br><small>{u['id']} · {u['source']}</small></td>"

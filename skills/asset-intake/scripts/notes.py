@@ -10,6 +10,7 @@
   {{视频表 文件夹=03_客户现场 短名=DJI:_(\\d{4})_D$}}
   {{图片表 文件夹=02_产品图}}
   {{其余}}                                       上面没有覆盖到的文件夹自动补在这里（新文件夹忘了写进模板时兜底）
+  {{数量 文件夹=X 类型=image}}                     行内用：文件夹里的素材数，类型可省略
 “范围”按顶层文件夹编号（01-09 表示 01_… 到 09_…）；“文件夹”是相对 素材库/ 的文件夹路径，含其下所有子文件夹。
 """
 import json, os, re
@@ -52,7 +53,7 @@ def parse(line):
 class Renderer:
     def __init__(self, index_dir):
         self.idx = index_dir
-        self.data = json.load(open(os.path.join(index_dir, 'clips.json')))
+        self.data = json.load(open(os.path.join(index_dir, 'clips.json'), encoding='utf-8'))
         self.clips = self.data['clips']
         self.covered = set()
 
@@ -175,7 +176,7 @@ class Renderer:
             return False
         p = os.path.join(self.idx, t)
         try:
-            return bool(json.load(open(p)).get('transcript'))
+            return bool(json.load(open(p, encoding='utf-8')).get('transcript'))
         except Exception:
             return False
 
@@ -235,6 +236,11 @@ class Renderer:
         return out[:-1] if out else []
 
 
+def count(r, a):
+    """{{数量 文件夹=X [类型=image|video]}}：文件夹里的素材数；写了类型就只数这一种（同一个文件夹视频图片都有时用）。"""
+    return str(len(r.pick(a, a.get('类型'))))
+
+
 def render(index_dir, template_path):
     r = Renderer(index_dir)
     lines = open(template_path, encoding='utf-8').read().split('\n')
@@ -243,7 +249,7 @@ def render(index_dir, template_path):
     for ln in lines:
         p = parse(ln)
         if not p:
-            out.append(re.sub(r'\{\{数量 ([^}]*)\}\}', lambda m: str(len(r.pick(parse('{{x ' + m.group(1) + '}}')[1]))), ln))
+            out.append(re.sub(r'\{\{数量 ([^}]*)\}\}', lambda m: count(r, parse('{{x ' + m.group(1) + '}}')[1]), ln))
             continue
         name, args = p
         if name == '其余':

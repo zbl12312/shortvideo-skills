@@ -5,6 +5,7 @@
 输出 H.264 crf 12、GOP 10（便于后续频繁跳帧读取），无音轨。SDR 输入会被跳过。
 """
 import json, os, subprocess, sys
+import compat  # noqa: F401
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
@@ -24,7 +25,7 @@ def make_lut(path, white=260.0, n=65, knee=0.78):
     y = np.where(m < knee, m, knee + (1 - knee) * (1 - np.exp(-(m - knee) / (1 - knee))))  # 高光软拐点
     x = np.clip(x * (y / np.maximum(m, 1e-6))[:, None], 0, 1)
     out = np.where(x < 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
-    with open(path, 'w') as f:
+    with open(path, 'w', encoding='utf-8') as f:
         f.write(f'LUT_3D_SIZE {n}\n')
         for r in out:
             f.write(f'{r[0]:.5f} {r[1]:.5f} {r[2]:.5f}\n')
@@ -33,13 +34,16 @@ def make_lut(path, white=260.0, n=65, knee=0.78):
 
 def transfer(path):
     r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
-                        'stream=color_transfer', '-of', 'json', path], capture_output=True, text=True)
+                        'stream=color_transfer', '-of', 'json', path], capture_output=True, text=True, encoding='utf-8', errors='replace')
     s = json.loads(r.stdout or '{}').get('streams', [{}])
     return s[0].get('color_transfer') if s else None
 
 
 def convert(src, dst, lut, size=None, fps=None):
-    vf = ['scale=in_color_matrix=bt2020:in_range=tv', 'format=gbrp16le', f"lut3d='{lut}'"]
+    # LUT 用相对文件名、ffmpeg 在 LUT 所在文件夹里运行：滤镜参数里不出现完整路径，
+    # 避开 Windows 盘符的冒号（会被当成参数分隔符）和中文、空格的转义问题
+    src, dst = os.path.abspath(src), os.path.abspath(dst)
+    vf = ['scale=in_color_matrix=bt2020:in_range=tv', 'format=gbrp16le', f'lut3d=file={os.path.basename(lut)}']
     if size:
         w, h = size
         vf += [f'scale={w}:{h}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv',
@@ -51,7 +55,7 @@ def convert(src, dst, lut, size=None, fps=None):
     vf += ['format=yuv420p', 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv']  # 否则会沿用 HLG 标记
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-an', '-vf', ','.join(vf), '-c:v', 'libx264',
                     '-crf', '12', '-preset', 'fast', '-g', '10', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-                    '-colorspace', 'bt709', '-color_range', 'tv', dst], check=True)
+                    '-colorspace', 'bt709', '-color_range', 'tv', dst], check=True, cwd=os.path.dirname(os.path.abspath(lut)))
     return dst
 
 

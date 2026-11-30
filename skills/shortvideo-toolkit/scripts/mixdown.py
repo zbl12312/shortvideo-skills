@@ -9,6 +9,7 @@
   只在开头、人声断续的卡点配乐 ~10 dB 用户认可。商用成品曲比自写的配乐密，增益大约要减半。
 """
 import os, subprocess, sys, tempfile
+import compat  # noqa: F401  跨平台：Windows 上输出用 UTF-8
 import numpy as np
 
 SR = 48000

@@ -7,6 +7,8 @@
 """
 import json, sys
 import cv2, numpy as np
+import compat
+compat.cv2_unicode_paths()   # Windows：中文路径
 
 
 def read_frames(path, t0, t1, scale):
@@ -60,7 +62,7 @@ def main():
     fr, fps = read_frames(src, t0, t1, sc)
     k0 = min(len(fr) - 1, round((ti - t0) * fps))
     pts = track(fr, k0, (x * sc, y * sc), int(opt['--tpl']), int(opt['--search'])) / sc
-    json.dump({'t0': t0, 'fps': fps, 'pts': pts.round(1).tolist()}, open(opt['--out'], 'w'))
+    json.dump({'t0': t0, 'fps': fps, 'pts': pts.round(1).tolist()}, open(opt['--out'], 'w', encoding='utf-8'))
     print(f'{len(fr)} 帧  起 {pts[0].round(1).tolist()}  止 {pts[-1].round(1).tolist()}  -> {opt["--out"]}')
 
 
